@@ -112,6 +112,17 @@ class WorksheetController extends Controller
 
         $customErrors = [];
 
+        // Tolak jika ada Nomor SMU yang sama pada tanggal yang sama (tanda strip tetap diperhitungkan)
+        $trimmedSmu = trim($validated['nomor_smu']);
+        $duplicateSmuExists = Worksheet::whereDate('tanggal', $validated['tanggal'])
+            ->whereRaw('LOWER(TRIM(nomor_smu)) = ?', [strtolower($trimmedSmu)])
+            ->exists();
+
+        if ($duplicateSmuExists) {
+            $tglFormatted = \Carbon\Carbon::parse($validated['tanggal'])->format('d/m/Y');
+            $customErrors['nomor_smu'] = "Nomor SMU \"{$trimmedSmu}\" sudah terdaftar pada tanggal {$tglFormatted}.";
+        }
+
         if ($koliSmu !== null && $koliSmu !== $totalKoliDetail) {
             $customErrors['koli_smu'] = 'Jumlah koli pada SMU dan detail tidak sesuai.';
         }
@@ -128,11 +139,11 @@ class WorksheetController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($validated) {
+            return DB::transaction(function () use ($validated, $trimmedSmu) {
                 $worksheet = Worksheet::create([
                     'nomor_lembar_kerja' => $validated['nomor_lembar_kerja'],
                     'tanggal' => $validated['tanggal'],
-                    'nomor_smu' => $validated['nomor_smu'],
+                    'nomor_smu' => $trimmedSmu,
                     'koli_smu' => $validated['koli_smu'] ?? null,
                     'berat_smu' => $validated['berat_smu'] ?? null,
                     'origin' => $validated['origin'] ?? 'lop',
@@ -142,10 +153,14 @@ class WorksheetController extends Controller
                     'user_id' => auth()->id(),
                 ]);
 
+                $customerIds = collect($validated['items'])->pluck('customer_id')->unique()->all();
+                $customersMap = Customer::whereIn('id', $customerIds)->get()->keyBy('id');
+
                 foreach ($validated['items'] as $itemData) {
-                    // Pembulatan ke atas ke ribuan terdekat sesuai standar nota kargo
-                    $rawBiaya = $itemData['berat_kg'] * $itemData['tarif_per_kg'];
-                    $totalBiaya = (float) (ceil($rawBiaya / 1000) * 1000);
+                    $customer = $customersMap->get($itemData['customer_id']);
+                    $totalBiaya = $customer
+                        ? $customer->calculateItemTotal((float) $itemData['berat_kg'], (float) $itemData['tarif_per_kg'])
+                        : (float) round((float) $itemData['berat_kg'] * (float) $itemData['tarif_per_kg']);
 
                     WorksheetItem::create([
                         'worksheet_id' => $worksheet->id,
@@ -249,6 +264,18 @@ class WorksheetController extends Controller
 
         $customErrors = [];
 
+        // Tolak jika ada Nomor SMU yang sama pada tanggal yang sama (tanda strip tetap diperhitungkan)
+        $trimmedSmu = trim($validated['nomor_smu']);
+        $duplicateSmuExists = Worksheet::whereDate('tanggal', $validated['tanggal'])
+            ->whereRaw('LOWER(TRIM(nomor_smu)) = ?', [strtolower($trimmedSmu)])
+            ->where('id', '!=', $worksheet->id)
+            ->exists();
+
+        if ($duplicateSmuExists) {
+            $tglFormatted = \Carbon\Carbon::parse($validated['tanggal'])->format('d/m/Y');
+            $customErrors['nomor_smu'] = "Nomor SMU \"{$trimmedSmu}\" sudah terdaftar pada tanggal {$tglFormatted}.";
+        }
+
         if ($koliSmu !== null && $koliSmu !== $totalKoliDetail) {
             $customErrors['koli_smu'] = 'Jumlah koli pada SMU dan detail tidak sesuai.';
         }
@@ -265,11 +292,11 @@ class WorksheetController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($validated, $worksheet) {
+            return DB::transaction(function () use ($validated, $worksheet, $trimmedSmu) {
                 $worksheet->update([
                     'nomor_lembar_kerja' => $validated['nomor_lembar_kerja'],
                     'tanggal' => $validated['tanggal'],
-                    'nomor_smu' => $validated['nomor_smu'],
+                    'nomor_smu' => $trimmedSmu,
                     'koli_smu' => $validated['koli_smu'] ?? null,
                     'berat_smu' => $validated['berat_smu'] ?? null,
                     'origin' => $validated['origin'] ?? 'lop',
@@ -281,10 +308,14 @@ class WorksheetController extends Controller
                 // Recreate items
                 $worksheet->items()->forceDelete();
 
+                $customerIds = collect($validated['items'])->pluck('customer_id')->unique()->all();
+                $customersMap = Customer::whereIn('id', $customerIds)->get()->keyBy('id');
+
                 foreach ($validated['items'] as $itemData) {
-                    // Pembulatan ke atas ke ribuan terdekat sesuai standar nota kargo
-                    $rawBiaya = $itemData['berat_kg'] * $itemData['tarif_per_kg'];
-                    $totalBiaya = (float) (ceil($rawBiaya / 1000) * 1000);
+                    $customer = $customersMap->get($itemData['customer_id']);
+                    $totalBiaya = $customer
+                        ? $customer->calculateItemTotal((float) $itemData['berat_kg'], (float) $itemData['tarif_per_kg'])
+                        : (float) round((float) $itemData['berat_kg'] * (float) $itemData['tarif_per_kg']);
 
                     WorksheetItem::create([
                         'worksheet_id' => $worksheet->id,
@@ -383,5 +414,71 @@ class WorksheetController extends Controller
         ];
 
         return view('worksheets.unbilled', compact('customers', 'summary', 'search'));
+    }
+
+    public function unpaidIas(Request $request)
+    {
+        $search = $request->query('search');
+        $status = $request->query('status');
+        $customerId = $request->query('customer_id');
+        $startDate = $request->query('start_date');
+        $endDate = $request->query('end_date');
+
+        $query = Worksheet::unpaidIas()->with(['items.customer', 'user']);
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nomor_lembar_kerja', 'like', "%{$search}%")
+                  ->orWhere('nomor_smu', 'like', "%{$search}%")
+                  ->orWhere('keterangan', 'like', "%{$search}%")
+                  ->orWhereHas('items.customer', function ($c) use ($search) {
+                      $c->where('nama', 'like', "%{$search}%")
+                        ->orWhere('kode_customer', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($status && in_array($status, ['draft', 'selesai', 'dinotakan'])) {
+            $query->where('status', $status);
+        }
+
+        if ($customerId) {
+            $query->whereHas('items', function ($i) use ($customerId) {
+                $i->where('customer_id', $customerId);
+            });
+        }
+
+        if ($startDate && $endDate) {
+            $query->whereBetween('tanggal', [$startDate, $endDate]);
+        } elseif ($startDate) {
+            $query->whereDate('tanggal', '>=', $startDate);
+        } elseif ($endDate) {
+            $query->whereDate('tanggal', '<=', $endDate);
+        }
+
+        $summaryQuery = clone $query;
+        $summaryAll = $summaryQuery->get();
+
+        $summary = [
+            'total_lk' => $summaryAll->count(),
+            'total_draft' => $summaryAll->where('status', 'draft')->count(),
+            'total_koli' => (int) $summaryAll->sum('total_koli'),
+            'total_berat' => (float) $summaryAll->sum('total_berat_kg'),
+            'total_biaya' => (float) $summaryAll->sum('total_biaya'),
+        ];
+
+        $worksheets = $query->latest('tanggal')->latest('id')->paginate(15)->withQueryString();
+        $customers = Customer::where('status', 'active')->orderBy('nama')->get();
+
+        return view('worksheets.unpaid_ias', compact(
+            'worksheets',
+            'customers',
+            'summary',
+            'search',
+            'status',
+            'customerId',
+            'startDate',
+            'endDate'
+        ));
     }
 }

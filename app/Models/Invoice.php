@@ -113,6 +113,20 @@ class Invoice extends Model
         return $this->status_pembayaran === 'dibatalkan';
     }
 
+    public function getSubtotalPecahanAttribute(): float
+    {
+        return (float) $this->display_items
+            ->filter(fn($item) => ($item->tipe_lembar_kerja ?? 'pecahan') === 'pecahan')
+            ->sum('total_biaya');
+    }
+
+    public function getSubtotalPernamaAttribute(): float
+    {
+        return (float) $this->display_items
+            ->filter(fn($item) => ($item->tipe_lembar_kerja ?? 'pecahan') === 'pernama')
+            ->sum('total_biaya');
+    }
+
     public function getDisplayItemsAttribute()
     {
         if ($this->worksheetItems && $this->worksheetItems->isNotEmpty()) {

@@ -84,6 +84,22 @@
                         <p class="text-[11px] text-muted-foreground mt-1">Otomatis dipakai jika lembar kerja bertipe <span class="font-bold text-foreground">Pernama</span> (acuan: Rp 1.980).</p>
                     </div>
                 </div>
+
+                <!-- Status Roundup Nominal -->
+                <div class="pt-3 border-t border-border">
+                    <label class="inline-flex items-start gap-2.5 cursor-pointer select-none">
+                        <input type="hidden" name="roundup_active" value="0">
+                        <input type="checkbox" name="roundup_active" value="1"
+                               {{ old('roundup_active', ($customer->roundup_active ?? true) ? '1' : '0') == '1' ? 'checked' : '' }}
+                               class="uk-checkbox mt-0.5 cursor-pointer">
+                        <div>
+                            <span class="text-xs font-semibold text-foreground block">Roundup Nominal (Active / Inactive)</span>
+                            <span class="text-[11px] text-muted-foreground block mt-0.5">
+                                Jika dicentang (<strong>Active</strong>), total biaya per baris di Lembar Kerja dibulatkan ke ribuan: sisa &ge; Rp 100 naik ke ribuan atas (contoh Rp 1.100 &rarr; Rp 2.000), sisa &le; Rp 99 turun ke ribuan bawah (contoh Rp 1.099 &rarr; Rp 1.000). Jika tidak dicentang (<strong>Inactive</strong>), dibulatkan ke rupiah penuh.
+                            </span>
+                        </div>
+                    </label>
+                </div>
             </div>
 
             <div>

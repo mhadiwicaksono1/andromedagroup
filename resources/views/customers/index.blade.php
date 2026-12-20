@@ -82,6 +82,15 @@
                                             STANDAR • Rp {{ number_format($c->tarif_default ?? 2100, 0, ',', '.') }}/kg
                                         </span>
                                     @endif
+                                    @if($c->roundup_active ?? true)
+                                        <span class="inline-flex items-center text-[9px] font-bold text-teal-600 dark:text-teal-400 bg-teal-500/10 px-1.5 py-0.5 rounded border border-teal-500/20">
+                                            ROUNDUP: ACTIVE
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center text-[9px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border">
+                                            ROUNDUP: INACTIVE
+                                        </span>
+                                    @endif
                                 </div>
                                 @if($c->email)
                                     <span class="block text-[11px] text-muted-foreground mt-0.5">{{ $c->email }}</span>

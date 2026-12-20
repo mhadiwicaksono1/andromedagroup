@@ -188,7 +188,15 @@
                 <!-- Right: Live Financial Summary Breakdown -->
                 <div class="p-5 rounded-lg bg-muted/40 border border-border space-y-3 flex flex-col justify-between">
                     <div class="space-y-2.5 text-xs">
-                        <div class="flex justify-between text-muted-foreground">
+                        <div class="flex justify-between text-[11px] text-purple-600 dark:text-purple-400" id="row-subtotal-pecahan">
+                            <span>Total Tagihan Pecahan:</span>
+                            <span class="font-mono font-bold" id="calc-subtotal-pecahan">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-[11px] text-blue-600 dark:text-blue-400" id="row-subtotal-pernama">
+                            <span>Total Tagihan Pernama:</span>
+                            <span class="font-mono font-bold" id="calc-subtotal-pernama">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between text-muted-foreground pt-1 border-t border-border/60">
                             <span>Subtotal Muatan Terpilih:</span>
                             <span class="font-mono font-semibold text-foreground" id="calc-subtotal-lk">Rp 0</span>
                         </div>
@@ -457,9 +465,23 @@
             }
 
             let subtotalLK = 0;
+            let subtotalPecahan = 0;
+            let subtotalPernama = 0;
             checkboxes.forEach(cb => {
-                subtotalLK += parseFloat(cb.dataset.total) || 0;
+                const val = parseFloat(cb.dataset.total) || 0;
+                const tipe = cb.dataset.tipe || 'pecahan';
+                subtotalLK += val;
+                if (tipe === 'pernama') {
+                    subtotalPernama += val;
+                } else {
+                    subtotalPecahan += val;
+                }
             });
+
+            const calcSubtotalPecahan = document.getElementById('calc-subtotal-pecahan');
+            const calcSubtotalPernama = document.getElementById('calc-subtotal-pernama');
+            if (calcSubtotalPecahan) calcSubtotalPecahan.textContent = 'Rp ' + subtotalPecahan.toLocaleString('id-ID');
+            if (calcSubtotalPernama) calcSubtotalPernama.textContent = 'Rp ' + subtotalPernama.toLocaleString('id-ID');
 
             const penyesuaian = parseFloat(inputPenyesuaian.value) || 0;
             const sisaHutangLama = parseFloat(inputSisaHutangLama.value) || 0;

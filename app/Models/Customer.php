@@ -20,13 +20,34 @@ class Customer extends Model
         'tarif_default',
         'tarif_pecahan',
         'tarif_pernama',
+        'roundup_active',
     ];
 
     protected $casts = [
         'tarif_default' => 'decimal:2',
         'tarif_pecahan' => 'decimal:2',
         'tarif_pernama' => 'decimal:2',
+        'roundup_active' => 'boolean',
     ];
+
+    public function calculateItemTotal(float $beratKg, float $tarifPerKg): float
+    {
+        $raw = $beratKg * $tarifPerKg;
+        if ($raw <= 0) {
+            return 0.0;
+        }
+
+        if ($this->roundup_active) {
+            $rounded = round($raw, 2);
+            $remainder = fmod($rounded, 1000);
+            if ($remainder >= 100) {
+                return (float) (ceil($rounded / 1000) * 1000);
+            }
+            return (float) (floor($rounded / 1000) * 1000);
+        }
+
+        return (float) round($raw);
+    }
 
     public function getTarifForTipe(string $tipe = 'pecahan'): float
     {

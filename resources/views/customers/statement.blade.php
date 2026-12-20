@@ -231,8 +231,7 @@
                         </div>
                     </div>
                     <p style="margin: 4px 0 0 0; font-size: 10.5px; color: #475569; line-height: 1.4;">
-                        Pergudangan Kargo Bandara Soekarno-Hatta Blok C-12, Tangerang<br>
-                        Telp: (021) 5591-2345 / 0812-9988-7766 • Email: billing@andromedacargo.com
+                        Bida Garden, Bougenville 1 no 5 kelurahan belian, kecamatan batam kota, kota batam, kepulauan Riau
                     </p>
                 </td>
                 <td style="width: 42%;" class="text-right">

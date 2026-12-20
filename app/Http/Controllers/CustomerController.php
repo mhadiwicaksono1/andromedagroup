@@ -60,7 +60,10 @@ class CustomerController extends Controller
             'tarif_default' => 'nullable|numeric|min:0',
             'tarif_pecahan' => 'nullable|numeric|min:0',
             'tarif_pernama' => 'nullable|numeric|min:0',
+            'roundup_active' => 'nullable|boolean',
         ]);
+
+        $validated['roundup_active'] = $request->boolean('roundup_active');
 
         if ($validated['kategori'] === 'prioritas') {
             $validated['tarif_pecahan'] = $validated['tarif_pecahan'] ?? 2000;
@@ -120,7 +123,10 @@ class CustomerController extends Controller
             'tarif_default' => 'nullable|numeric|min:0',
             'tarif_pecahan' => 'nullable|numeric|min:0',
             'tarif_pernama' => 'nullable|numeric|min:0',
+            'roundup_active' => 'nullable|boolean',
         ]);
+
+        $validated['roundup_active'] = $request->boolean('roundup_active');
 
         if ($validated['kategori'] === 'prioritas') {
             $validated['tarif_pecahan'] = $validated['tarif_pecahan'] ?? 2000;

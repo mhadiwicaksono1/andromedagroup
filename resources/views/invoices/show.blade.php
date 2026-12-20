@@ -212,6 +212,18 @@
         <!-- Financial Calculation Breakdown Box -->
         <div class="p-4 sm:p-6 border-t border-border flex justify-end">
             <div class="w-full max-w-sm space-y-2 text-xs">
+                @if($invoice->subtotal_pecahan > 0)
+                    <div class="flex justify-between text-[11px] text-purple-600 dark:text-purple-400">
+                        <span>Total Tagihan Pecahan:</span>
+                        <span class="font-mono font-bold">Rp {{ number_format($invoice->subtotal_pecahan, 0, ',', '.') }}</span>
+                    </div>
+                @endif
+                @if($invoice->subtotal_pernama > 0)
+                    <div class="flex justify-between text-[11px] text-blue-600 dark:text-blue-400">
+                        <span>Total Tagihan Pernama:</span>
+                        <span class="font-mono font-bold">Rp {{ number_format($invoice->subtotal_pernama, 0, ',', '.') }}</span>
+                    </div>
+                @endif
                 <div class="flex justify-between text-muted-foreground">
                     <span>Subtotal Kargo:</span>
                     <span class="font-mono text-foreground">Rp {{ number_format($invoice->subtotal_lembar_kerja, 0, ',', '.') }}</span>

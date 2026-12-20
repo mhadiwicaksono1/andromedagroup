@@ -164,8 +164,7 @@
                         </div>
                     </div>
                     <p style="margin: 4px 0 0 0; font-size: 11px; color: #475569; line-height: 1.4;">
-                        Pergudangan Kargo Bandara Soekarno-Hatta Blok C-12, Tangerang<br>
-                        Telp: (021) 5591-2345 / 0812-9988-7766 • Email: billing@andromedacargo.com
+                        Bida Garden, Bougenville 1 no 5 kelurahan belian, kecamatan batam kota, kota batam, kepulauan Riau
                     </p>
                 </td>
                 <td style="width: 45%;" class="text-right">
@@ -207,21 +206,28 @@
         <table class="items-table" style="margin-bottom: 20px;">
             <thead>
                 <tr>
-                    <th style="width: 5%;" class="text-center">NO</th>
-                    <th style="width: 15%;">SMU</th>
-                    <th style="width: 22%;">MARKING</th>
-                    <th style="width: 10%;" class="text-center">ORIGIN</th>
-                    <th style="width: 12%;" class="text-center">QTY</th>
-                    <th style="width: 11%;" class="text-right">KILO</th>
+                    <th style="width: 4%;" class="text-center">NO</th>
+                    <th style="width: 14%;">SMU</th>
+                    <th style="width: 9%;" class="text-center">TIPE</th>
+                    <th style="width: 20%;">MARKING</th>
+                    <th style="width: 8%;" class="text-center">ORIGIN</th>
+                    <th style="width: 11%;" class="text-center">QTY</th>
+                    <th style="width: 9%;" class="text-right">KILO</th>
                     <th style="width: 11%;" class="text-right">HARGA</th>
                     <th style="width: 14%;" class="text-right">JUMLAH</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach($invoice->display_items as $index => $item)
+                    @php $tipeItem = $item->tipe_lembar_kerja ?? 'pecahan'; @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}</td>
                         <td class="font-mono font-bold">{{ $item->nomor_smu ?? '-' }}</td>
+                        <td class="text-center" style="font-size: 10px; font-weight: 700; text-transform: uppercase;">
+                            <span style="display: inline-block; padding: 2px 6px; border-radius: 3px; {{ $tipeItem === 'pernama' ? 'background-color: #dbeafe; color: #1e3a8a; border: 1px solid #93c5fd;' : 'background-color: #f3e8ff; color: #581c87; border: 1px solid #d8b4fe;' }}">
+                                {{ strtoupper($tipeItem) }}
+                            </span>
+                        </td>
                         <td class="font-mono font-bold text-slate-800">{{ $item->marking ?? '-' }}</td>
                         <td class="text-center font-mono uppercase">{{ $item->origin ?? 'lop' }}</td>
                         <td class="text-center font-mono font-medium">{{ $item->jumlah_koli }} KOLI</td>
@@ -234,7 +240,7 @@
             <tfoot>
                 @if($invoice->biaya_adm > 0)
                     <tr style="background-color: #f8fafc; font-weight: bold; border-top: 2px solid #cbd5e1;">
-                        <td colspan="3" class="font-bold text-slate-700" style="padding: 7px 10px;">
+                        <td colspan="4" class="font-bold text-slate-700" style="padding: 7px 10px;">
                             JUMLAH
                         </td>
                         <td class="text-center font-mono font-bold" style="padding: 7px 10px;"></td>
@@ -253,7 +259,7 @@
                     </tr>
                 @else
                     <tr style="background-color: #f8fafc; font-weight: bold; border-top: 2px solid #cbd5e1;">
-                        <td colspan="4" class="text-right font-bold" style="padding: 7px 10px;">TOTAL MUATAN:</td>
+                        <td colspan="5" class="text-right font-bold" style="padding: 7px 10px;">TOTAL MUATAN:</td>
                         <td class="text-center font-mono font-bold" style="padding: 7px 10px;">{{ number_format($invoice->display_items->sum('jumlah_koli'), 0, ',', '.') }} KOLI</td>
                         <td class="text-right font-mono font-bold" style="padding: 7px 10px;">{{ number_format($invoice->display_items->sum('berat_kg'), 0, ',', '.') }}</td>
                         <td></td>
@@ -261,7 +267,7 @@
                     </tr>
                 @endif
                 <tr style="background-color: #f1f5f9; font-weight: 800; font-size: 13px; border-top: 2px solid #0f172a;">
-                    <td colspan="7" class="text-right" style="padding: 8px 10px; letter-spacing: 0.05em;">TOTAL:</td>
+                    <td colspan="8" class="text-right" style="padding: 8px 10px; letter-spacing: 0.05em;">TOTAL:</td>
                     <td class="text-right font-mono" style="padding: 8px 10px; color: #0284c7;">Rp {{ number_format($invoice->total_nota, 0, ',', '.') }}</td>
                 </tr>
             </tfoot>
@@ -291,6 +297,18 @@
                 </td>
                 <td style="width: 45%; vertical-align: top;">
                     <table style="width: 100%; font-size: 12px; border-collapse: collapse;">
+                        @if($invoice->subtotal_pecahan > 0)
+                            <tr style="color: #581c87; font-size: 11px;">
+                                <td style="padding: 2px 0;">Total Tagihan Pecahan:</td>
+                                <td class="text-right font-mono font-bold" style="padding: 2px 0;">Rp {{ number_format($invoice->subtotal_pecahan, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if($invoice->subtotal_pernama > 0)
+                            <tr style="color: #1e3a8a; font-size: 11px;">
+                                <td style="padding: 2px 0;">Total Tagihan Pernama:</td>
+                                <td class="text-right font-mono font-bold" style="padding: 2px 0;">Rp {{ number_format($invoice->subtotal_pernama, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
                         <tr>
                             <td style="padding: 4px 0; color: #64748b;">Subtotal Kargo:</td>
                             <td class="text-right font-mono" style="padding: 4px 0;">Rp {{ number_format($invoice->subtotal_lembar_kerja, 0, ',', '.') }}</td>

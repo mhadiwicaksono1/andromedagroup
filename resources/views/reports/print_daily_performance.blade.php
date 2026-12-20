@@ -76,7 +76,7 @@
     </div>
 
     <!-- Summary Statistics Grid -->
-    <div class="grid grid-cols-5 gap-2.5 mb-5 p-3 rounded-lg bg-zinc-50 border border-zinc-200 text-xs">
+    <div class="grid grid-cols-6 gap-2.5 mb-5 p-3 rounded-lg bg-zinc-50 border border-zinc-200 text-xs">
         <div>
             <span class="text-[10px] text-zinc-500 uppercase font-bold block">Uang Masuk</span>
             <span class="font-mono font-bold text-zinc-900 block mt-0.5">Rp {{ number_format($summary['total_uang_masuk'], 0, ',', '.') }}</span>
@@ -94,6 +94,10 @@
             <span class="text-[10px] text-zinc-500 uppercase font-bold block">Total Nota</span>
             <span class="font-mono font-bold text-zinc-900 block mt-0.5">Rp {{ number_format($summary['total_nota'], 0, ',', '.') }}</span>
         </div>
+        <div>
+            <span class="text-[10px] text-rose-700 uppercase font-bold block">Total Cost</span>
+            <span class="font-mono font-bold text-rose-700 block mt-0.5">Rp {{ number_format($summary['total_cost'], 0, ',', '.') }}</span>
+        </div>
         <div class="bg-emerald-50 -my-1 -mr-1 p-2 rounded border border-emerald-200">
             <span class="text-[10px] text-emerald-800 uppercase font-bold block">Profit Bersih</span>
             <span class="font-mono font-bold text-emerald-700 block mt-0.5">Rp {{ number_format($summary['total_profit'], 0, ',', '.') }}</span>
@@ -110,6 +114,7 @@
                     <th class="py-2 px-3 text-right border-r border-zinc-300">PEMBAYARAN KE IAS</th>
                     <th class="py-2 px-3 text-right border-r border-zinc-300">CASH BACK</th>
                     <th class="py-2 px-3 text-right border-r border-zinc-300">TOTAL NOTA KE COSTUMER</th>
+                    <th class="py-2 px-3 text-right border-r border-zinc-300">COST</th>
                     <th class="py-2 px-3 text-right bg-zinc-50">PROFIT</th>
                 </tr>
             </thead>
@@ -131,6 +136,9 @@
                         </td>
                         <td class="py-1.5 px-3 text-right border-r border-zinc-200 font-semibold text-zinc-900">
                             {{ $row['total_nota'] > 0 ? 'Rp ' . number_format($row['total_nota'], 0, ',', '.') : '-' }}
+                        </td>
+                        <td class="py-1.5 px-3 text-right border-r border-zinc-200 text-rose-700 font-semibold">
+                            {{ $row['cost'] > 0 ? 'Rp ' . number_format($row['cost'], 0, ',', '.') : '-' }}
                         </td>
                         <td class="py-1.5 px-3 text-right font-bold {{ $row['profit'] >= 0 ? 'text-zinc-950 bg-zinc-50/50' : 'text-red-600' }}">
                             Rp {{ number_format($row['profit'], 0, ',', '.') }}
@@ -154,6 +162,9 @@
                     <td class="py-2 px-3 text-right border-r border-zinc-300">
                         Rp {{ number_format($summary['total_nota'], 0, ',', '.') }}
                     </td>
+                    <td class="py-2 px-3 text-right border-r border-zinc-300 text-rose-700">
+                        Rp {{ number_format($summary['total_cost'], 0, ',', '.') }}
+                    </td>
                     <td class="py-2 px-3 text-right bg-zinc-300">
                         Rp {{ number_format($summary['total_profit'], 0, ',', '.') }}
                     </td>
@@ -164,7 +175,7 @@
 
     <!-- Calculation Notes -->
     <div class="text-[10px] text-zinc-600 mb-8 border-l-2 border-zinc-400 pl-3 space-y-0.5">
-        <div>* Rumus: <strong>Profit = Total Nota ke Costumer - (Pembayaran ke IAS - Cash Back)</strong>. Data ditarik otomatis dari realisasi transaksi sistem.</div>
+        <div>* Rumus: <strong>Profit = Total Nota ke Costumer - (Pembayaran ke IAS - Cash Back) - Cost</strong>. Data ditarik otomatis dari realisasi transaksi sistem (Cost otomatis 0 saat berganti bulan jika belum ada input baru).</div>
         <div>* Ketentuan Cash Back: <strong>Rp 200 per kg SMU</strong>, diakumulasikan dan <strong>didapatkan/diklaim setiap bulan</strong> dari pihak IAS/maskapai.</div>
     </div>
 

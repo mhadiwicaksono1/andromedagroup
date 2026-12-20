@@ -8,7 +8,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-lg sm:text-xl font-bold tracking-tight text-foreground">Laporan Laba Rugi Operasional Kargo</h1>
-            <p class="text-xs text-muted-foreground mt-0.5">Analisis pendapatan muatan SMU terhadap estimasi beban pokok maskapai &amp; pergudangan IAS.</p>
+            <p class="text-xs text-muted-foreground mt-0.5">Analisis pendapatan muatan SMU terhadap realisasi beban pokok Pembayaran ke IAS (nominal kotor, status berhasil).</p>
         </div>
         <a href="{{ route('reports.profit_loss.print', request()->query()) }}" target="_blank" class="uk-btn uk-btn-default uk-btn-sm text-xs flex items-center gap-1.5 self-start shadow-xs">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -20,7 +20,7 @@
 
     <!-- Filter Form -->
     <div class="uk-card uk-card-default border border-border p-5">
-        <form action="{{ route('reports.profit_loss') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <form action="{{ route('reports.profit_loss') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
                 <label class="uk-form-label text-xs font-semibold text-foreground uppercase tracking-wider mb-1 block">Dari Tanggal</label>
                 <input type="date" name="start_date" value="{{ $startDate }}" class="uk-input text-xs">
@@ -41,14 +41,6 @@
                         </option>
                     @endforeach
                 </select>
-            </div>
-
-            <div>
-                <label class="uk-form-label text-xs font-semibold text-foreground uppercase tracking-wider mb-1 block">
-                    Beban Pokok Maskapai/kg (Rp)
-                </label>
-                <input type="number" step="10" name="modal_rate" value="{{ $modalRatePerKg }}" min="0" required
-                       class="uk-input text-xs font-mono font-bold text-foreground">
             </div>
 
             <div class="flex items-center gap-2">
@@ -99,7 +91,7 @@
                     Rp {{ number_format($summary['total_beban'], 0, ',', '.') }}
                 </span>
                 <p class="text-[11px] text-muted-foreground mt-0.5 font-mono">
-                    Basis modal: Rp {{ number_format($modalRatePerKg, 0, ',', '.') }}/kg
+                    Aktual Pembayaran IAS ({{ $summary['total_smu_terbayar_ias'] }}/{{ $summary['total_smu'] }} SMU)
                 </p>
             </div>
         </div>
@@ -198,6 +190,11 @@
                             </td>
                             <td class="py-3.5 px-4 text-right font-mono text-amber-600 dark:text-amber-400 whitespace-nowrap">
                                 Rp {{ number_format($row['beban_pokok'], 0, ',', '.') }}
+                                @if(!$row['has_ias_payment'])
+                                    <span class="block text-[9px] font-sans text-muted-foreground">Belum bayar IAS</span>
+                                @elseif($row['ias_count'] > 1)
+                                    <span class="block text-[9px] font-sans text-muted-foreground">{{ $row['ias_count'] }} transaksi IAS</span>
+                                @endif
                             </td>
                             <td class="py-3.5 px-4 text-right font-bold font-mono whitespace-nowrap {{ $row['laba_kotor'] >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive' }}">
                                 Rp {{ number_format($row['laba_kotor'], 0, ',', '.') }}

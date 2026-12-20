@@ -193,7 +193,7 @@
                     <div class="brand-title">PT. ANDROMEDA KARGO NUSANTARA</div>
                     <div class="brand-subtitle">
                         Spesialis Pengiriman Kargo Udara &amp; Konsolidasi SMU Domestik<br>
-                        Terminal Kargo Bandara Soekarno-Hatta, Cengkareng • Telp: (021) 550-2918
+                        Bida Garden, Bougenville 1 no 5 kelurahan belian, kecamatan batam kota, kota batam, kepulauan Riau
                     </div>
                 </td>
                 <td style="text-align: right; vertical-align: middle;">

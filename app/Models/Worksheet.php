@@ -49,6 +49,27 @@ class Worksheet extends Model
         return $this->hasMany(IasPayment::class, 'nomor_smu', 'nomor_smu');
     }
 
+    public function iasPaymentsByWorksheet()
+    {
+        return $this->hasMany(IasPayment::class, 'worksheet_id');
+    }
+
+    public function scopeUnpaidIas($query)
+    {
+        return $query->whereNotExists(function ($sub) {
+            $sub->selectRaw('1')
+                ->from('ias_payments')
+                ->whereNull('ias_payments.deleted_at')
+                ->where('ias_payments.status', 'berhasil')
+                ->where(function ($match) {
+                    $match->whereColumn('ias_payments.worksheet_id', 'worksheets.id')
+                        ->orWhereRaw(
+                            "LOWER(REPLACE(REPLACE(TRIM(ias_payments.nomor_smu), '-', ''), ' ', '')) = LOWER(REPLACE(REPLACE(TRIM(worksheets.nomor_smu), '-', ''), ' ', ''))"
+                        );
+                });
+        });
+    }
+
     public function getDisplayKoliSmuAttribute(): int
     {
         return $this->koli_smu ?: (int) $this->total_koli;

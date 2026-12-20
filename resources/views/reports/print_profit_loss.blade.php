@@ -201,7 +201,7 @@
                         @if($selectedCustomer)
                             <br>Pelanggan: <strong>{{ $selectedCustomer->nama }}</strong>
                         @endif
-                        <br>Basis Modal: <strong>Rp {{ number_format($modalRatePerKg, 0, ',', '.') }}/kg</strong>
+                        <br>Sumber Beban Pokok: <strong>Realisasi Pembayaran ke IAS (nominal kotor, status berhasil)</strong>
                         <br>Dicetak pada: {{ now()->translatedFormat('d F Y, H:i') }} WIB
                     </div>
                 </td>
@@ -260,7 +260,12 @@
                         <td class="text-center font-mono">{{ $row['total_koli'] }}</td>
                         <td class="text-right font-mono">{{ number_format($row['total_berat_kg'], 1, ',', '.') }} kg</td>
                         <td class="text-right font-mono font-bold">Rp {{ number_format($row['pendapatan'], 0, ',', '.') }}</td>
-                        <td class="text-right font-mono text-amber">Rp {{ number_format($row['beban_pokok'], 0, ',', '.') }}</td>
+                        <td class="text-right font-mono text-amber">
+                            Rp {{ number_format($row['beban_pokok'], 0, ',', '.') }}
+                            @if(!$row['has_ias_payment'])
+                                <br><span style="font-size: 9px; color: #64748b;">(Belum bayar IAS)</span>
+                            @endif
+                        </td>
                         <td class="text-right font-mono font-bold {{ $row['laba_kotor'] >= 0 ? 'text-emerald' : 'text-danger' }}">
                             Rp {{ number_format($row['laba_kotor'], 0, ',', '.') }}
                         </td>

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CargoDashboardController;
+use App\Http\Controllers\CostController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\IasPaymentController;
 use App\Http\Controllers\InvoiceController;
@@ -61,6 +62,10 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('permission:worksheets.unbilled')
             ->name('unbilled');
 
+        Route::get('/unpaid-ias', [WorksheetController::class, 'unpaidIas'])
+            ->middleware('permission:worksheets.unpaid_ias')
+            ->name('unpaid_ias');
+
         Route::middleware(['permission:worksheets.view'])->group(function () {
             Route::get('/', [WorksheetController::class, 'index'])->name('index');
             Route::get('/{worksheet}', [WorksheetController::class, 'show'])->name('show');
@@ -76,6 +81,14 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Tahap 4: Pembuatan Nota & Piutang (Invoice) - Berbasis Izin Dinamis
+    Route::get('/invoices/unpaid', [InvoiceController::class, 'unpaid'])
+        ->middleware('permission:invoices.unpaid')
+        ->name('invoices.unpaid');
+
+    Route::post('/invoices/{invoice}/payments', [PaymentController::class, 'storeForInvoice'])
+        ->middleware('permission:invoices.view,invoices.unpaid,payments.create')
+        ->name('invoices.payments.store');
+
     Route::middleware(['permission:invoices.view'])->prefix('invoices')->name('invoices.')->group(function () {
         Route::get('/', [InvoiceController::class, 'index'])->name('index');
         Route::get('/create', [InvoiceController::class, 'create'])->name('create');
@@ -83,7 +96,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show')->withTrashed();
         Route::get('/{invoice}/print', [InvoiceController::class, 'print'])->name('print')->withTrashed();
         Route::delete('/{invoice}', [InvoiceController::class, 'destroy'])->name('destroy');
-        Route::post('/{invoice}/payments', [PaymentController::class, 'storeForInvoice'])->name('payments.store');
     });
 
     // Tahap 4.5: Penerimaan Pembayaran Customer (Kas & Bank Masuk) - Berbasis Izin Dinamis
@@ -123,6 +135,27 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/daily-performance', [ReportController::class, 'dailyPerformance'])->name('daily_performance');
             Route::get('/daily-performance/print', [ReportController::class, 'printDailyPerformance'])->name('daily_performance.print');
             Route::get('/daily-performance/export', [ReportController::class, 'exportDailyPerformance'])->name('daily_performance.export');
+        });
+    });
+
+    // Tahap 5.5: Biaya Operasional (Cost) - Berbasis Izin Dinamis
+    Route::prefix('costs')->name('costs.')->group(function () {
+        Route::middleware(['permission:costs.create'])->group(function () {
+            Route::get('/create', [CostController::class, 'create'])->name('create');
+            Route::post('/', [CostController::class, 'store'])->name('store');
+        });
+
+        Route::middleware(['permission:costs.view'])->group(function () {
+            Route::get('/', [CostController::class, 'index'])->name('index');
+        });
+
+        Route::middleware(['permission:costs.edit'])->group(function () {
+            Route::get('/{cost}/edit', [CostController::class, 'edit'])->name('edit');
+            Route::put('/{cost}', [CostController::class, 'update'])->name('update');
+        });
+
+        Route::middleware(['permission:costs.delete'])->group(function () {
+            Route::delete('/{cost}', [CostController::class, 'destroy'])->name('destroy');
         });
     });
 

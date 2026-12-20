@@ -460,8 +460,8 @@
                     @if(auth()->user()->hasPermission('worksheets.view'))
                     <!-- Lembar Kerja (SMU) -->
                     <a href="{{ route('worksheets.index') }}" 
-                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ (request()->routeIs('worksheets.*') && !request()->routeIs('worksheets.unbilled')) ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
-                        <svg class="w-4 h-4 {{ (request()->routeIs('worksheets.*') && !request()->routeIs('worksheets.unbilled')) ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ (request()->routeIs('worksheets.*') && !request()->routeIs('worksheets.unbilled') && !request()->routeIs('worksheets.unpaid_ias')) ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ (request()->routeIs('worksheets.*') && !request()->routeIs('worksheets.unbilled') && !request()->routeIs('worksheets.unpaid_ias')) ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
                         </svg>
                         <span>Lembar Kerja (SMU)</span>
@@ -479,11 +479,22 @@
                     </a>
                     @endif
 
+                    @if(auth()->user()->hasPermission('invoices.unpaid'))
+                    <!-- Nota Belum Terbayar -->
+                    <a href="{{ route('invoices.unpaid') }}" 
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('invoices.unpaid') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ request()->routeIs('invoices.unpaid') ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>Nota Belum Terbayar</span>
+                    </a>
+                    @endif
+
                     @if(auth()->user()->hasPermission('invoices.view'))
                     <!-- Nota & Piutang -->
                     <a href="{{ route('invoices.index') }}" 
-                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('invoices.*') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
-                        <svg class="w-4 h-4 {{ request()->routeIs('invoices.*') ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ (request()->routeIs('invoices.*') && !request()->routeIs('invoices.unpaid')) ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ (request()->routeIs('invoices.*') && !request()->routeIs('invoices.unpaid')) ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"></path>
                         </svg>
                         <span>Nota &amp; Piutang</span>
@@ -498,6 +509,17 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
                         </svg>
                         <span>Pembayaran Piutang</span>
+                    </a>
+                    @endif
+
+                    @if(auth()->user()->hasPermission('worksheets.unpaid_ias'))
+                    <!-- LK Belum Bayar ke IAS -->
+                    <a href="{{ route('worksheets.unpaid_ias') }}" 
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('worksheets.unpaid_ias') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ request()->routeIs('worksheets.unpaid_ias') ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                        <span>LK Belum Bayar ke IAS</span>
                     </a>
                     @endif
 
@@ -562,7 +584,20 @@
                         </svg>
                         <span>Laporan Laba Rugi</span>
                     </a>
+                    @endif
 
+                    @if(auth()->user()->hasPermission('costs.view'))
+                    <!-- Cost / Biaya Operasional -->
+                    <a href="{{ route('costs.index') }}" 
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('costs.*') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ request()->routeIs('costs.*') ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                        </svg>
+                        <span>Cost</span>
+                    </a>
+                    @endif
+
+                    @if(auth()->user()->hasPermission('reports.profit_loss'))
                     <!-- Rekap Kas & Profit Harian -->
                     <a href="{{ route('reports.daily_performance') }}" 
                        class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('reports.daily_performance*') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
@@ -693,8 +728,12 @@
                             Master Pelanggan
                         @elseif(request()->routeIs('worksheets.unbilled'))
                             Kargo Belum Ternota
+                        @elseif(request()->routeIs('worksheets.unpaid_ias'))
+                            LK Belum Bayar ke IAS
                         @elseif(request()->routeIs('worksheets.*'))
                             Lembar Kerja SMU
+                        @elseif(request()->routeIs('invoices.unpaid'))
+                            Nota Belum Terbayar
                         @elseif(request()->routeIs('invoices.*'))
                             Nota Penagihan &amp; Piutang
                         @elseif(request()->routeIs('payments.*'))
@@ -709,6 +748,10 @@
                             Monitoring Kartu Piutang
                         @elseif(request()->routeIs('reports.profit_loss'))
                             Laporan Laba Rugi
+                        @elseif(request()->routeIs('reports.daily_performance*'))
+                            Rekap Kas &amp; Profit
+                        @elseif(request()->routeIs('costs.*'))
+                            Biaya Operasional (Cost)
                         @elseif(request()->routeIs('users.*'))
                             Manajemen User
                         @else

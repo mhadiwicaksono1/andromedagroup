@@ -23,6 +23,15 @@
                         STANDAR • Rp {{ number_format($customer->tarif_default ?? 2100, 0, ',', '.') }}/kg
                     </span>
                 @endif
+                @if($customer->roundup_active ?? true)
+                    <span class="inline-flex items-center text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-500/10 px-1.5 py-0.5 rounded border border-teal-500/20">
+                        ROUNDUP: ACTIVE
+                    </span>
+                @else
+                    <span class="inline-flex items-center text-[10px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border">
+                        ROUNDUP: INACTIVE
+                    </span>
+                @endif
             </div>
             <p class="text-xs text-muted-foreground font-mono mt-0.5">Kode: {{ $customer->kode_customer }}</p>
         </div>

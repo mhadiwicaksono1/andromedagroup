@@ -206,6 +206,7 @@
                                                     data-tarif="{{ (float) ($c->tarif_default ?? 2100) }}"
                                                     data-tarif-pecahan="{{ (float) ($c->tarif_pecahan ?? 2000) }}"
                                                     data-tarif-pernama="{{ (float) ($c->tarif_pernama ?? 1980) }}"
+                                                    data-roundup="{{ ($c->roundup_active ?? true) ? '1' : '0' }}"
                                                     {{ (old('items.0.customer_id', request('customer_id')) == $c->id) ? 'selected' : '' }}>
                                                 {{ $c->kode_customer }} — {{ $c->nama }} [{{ strtoupper($c->kategori) }}]
                                             </option>
@@ -231,6 +232,7 @@
                                 </td>
                                 <td class="py-2.5 px-3 text-right">
                                     <span class="item-total-text font-bold text-foreground font-mono">Rp 0</span>
+                                    <span class="item-roundup-badge block text-[9px] text-muted-foreground font-mono mt-0.5"></span>
                                 </td>
                                 <td class="py-2.5 px-3">
                                     <input type="text" name="items[0][keterangan]" value="{{ old('items.0.keterangan') }}" placeholder="Rincian barang..." 
@@ -290,7 +292,8 @@
                 data-kategori="{{ $c->kategori }}" 
                 data-tarif="{{ (float) ($c->tarif_default ?? 2100) }}"
                 data-tarif-pecahan="{{ (float) ($c->tarif_pecahan ?? 2000) }}"
-                data-tarif-pernama="{{ (float) ($c->tarif_pernama ?? 1980) }}">
+                data-tarif-pernama="{{ (float) ($c->tarif_pernama ?? 1980) }}"
+                data-roundup="{{ ($c->roundup_active ?? true) ? '1' : '0' }}">
             {{ $c->kode_customer }} — {{ $c->nama }} [{{ strtoupper($c->kategori) }}]
         </option>
     @endforeach
@@ -375,12 +378,40 @@
             const koli = parseInt(row.querySelector('.item-koli')?.value) || 0;
             const berat = parseFloat(row.querySelector('.item-berat')?.value) || 0;
             const tarif = parseFloat(row.querySelector('.item-tarif')?.value) || 0;
-            // Pembulatan ke atas ke kelipatan seribu terdekat sesuai standar nota kargo
+            const custSelect = row.querySelector('.item-customer');
+            const selectedOpt = custSelect && custSelect.selectedIndex >= 0 ? custSelect.options[custSelect.selectedIndex] : null;
+            const roundupActive = !selectedOpt || !selectedOpt.value || selectedOpt.getAttribute('data-roundup') !== '0';
+
             const raw = berat * tarif;
-            const rowTotal = raw > 0 ? Math.ceil(raw / 1000) * 1000 : 0;
+            let rowTotal = 0;
+            if (raw > 0) {
+                if (roundupActive) {
+                    // Jika roundup active: sisa >= 100 naik ke ribuan atas (1.100 -> 2.000), sisa <= 99 turun ke ribuan bawah (1.099 -> 1.000)
+                    const rounded = Math.round(raw * 100) / 100;
+                    const remainder = rounded % 1000;
+                    rowTotal = remainder >= 100
+                        ? Math.ceil(rounded / 1000) * 1000
+                        : Math.floor(rounded / 1000) * 1000;
+                } else {
+                    // Jika roundup inactive: dibulatkan ke rupiah penuh
+                    rowTotal = Math.round(raw);
+                }
+            }
 
             const totalText = row.querySelector('.item-total-text');
             if (totalText) totalText.textContent = 'Rp ' + rowTotal.toLocaleString('id-ID');
+
+            const roundupBadge = row.querySelector('.item-roundup-badge');
+            if (roundupBadge) {
+                if (selectedOpt && selectedOpt.value) {
+                    roundupBadge.textContent = roundupActive ? 'Roundup: Active' : 'Roundup: Inactive';
+                    roundupBadge.className = roundupActive
+                        ? 'item-roundup-badge block text-[9px] text-teal-600 dark:text-teal-400 font-semibold mt-0.5'
+                        : 'item-roundup-badge block text-[9px] text-muted-foreground mt-0.5';
+                } else {
+                    roundupBadge.textContent = '';
+                }
+            }
 
             totalKoli += koli;
             totalBerat += berat;
@@ -544,6 +575,7 @@
                     </td>
                     <td class="py-2.5 px-3 text-right">
                         <span class="item-total-text font-bold text-foreground font-mono">Rp 0</span>
+                        <span class="item-roundup-badge block text-[9px] text-muted-foreground font-mono mt-0.5"></span>
                     </td>
                     <td class="py-2.5 px-3">
                         <input type="text" name="items[${rowIndex}][keterangan]" placeholder="Rincian barang..." 

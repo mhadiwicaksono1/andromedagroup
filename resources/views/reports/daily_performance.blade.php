@@ -91,7 +91,7 @@
     </div>
 
     <!-- Summary KPI Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+    <div class="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
         <!-- Uang Masuk -->
         <div class="uk-card uk-card-default border border-border p-4 rounded-xl shadow-2xs">
             <span class="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Mutasi Uang Masuk</span>
@@ -136,6 +136,15 @@
             <span class="text-[10px] text-muted-foreground mt-0.5 block">Nilai tagihan yang diterbitkan</span>
         </div>
 
+        <!-- Total Cost Operasional -->
+        <div class="uk-card uk-card-default border border-border p-4 rounded-xl shadow-2xs">
+            <span class="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Total Cost</span>
+            <div class="text-base sm:text-lg font-bold font-mono text-rose-600 dark:text-rose-400 mt-1">
+                Rp {{ number_format($summary['total_cost'], 0, ',', '.') }}
+            </div>
+            <span class="text-[10px] text-muted-foreground mt-0.5 block">Biaya operasional bulan ini</span>
+        </div>
+
         <!-- Total Profit Bersih -->
         <div class="uk-card uk-card-default border-2 border-emerald-500/40 bg-emerald-500/5 p-4 rounded-xl shadow-2xs col-span-2 lg:col-span-1">
             <div class="flex items-center justify-between">
@@ -147,7 +156,7 @@
             <div class="text-base sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1">
                 Rp {{ number_format($summary['total_profit'], 0, ',', '.') }}
             </div>
-            <span class="text-[10px] text-muted-foreground mt-0.5 block">Total Nota - (IAS - Cash Back)</span>
+            <span class="text-[10px] text-muted-foreground mt-0.5 block">Nota - (IAS - CB) - Cost</span>
         </div>
     </div>
 
@@ -174,6 +183,7 @@
                         <th class="py-3 px-4 font-bold text-right text-amber-600 dark:text-amber-400">PEMBAYARAN KE IAS</th>
                         <th class="py-3 px-4 font-bold text-right text-teal-600 dark:text-teal-400">CASH BACK</th>
                         <th class="py-3 px-4 font-bold text-right text-indigo-600 dark:text-indigo-400">TOTAL NOTA KE COSTUMER</th>
+                        <th class="py-3 px-4 font-bold text-right text-rose-600 dark:text-rose-400">COST</th>
                         <th class="py-3 px-4 font-bold text-right text-emerald-600 dark:text-emerald-400 bg-emerald-500/5">PROFIT</th>
                     </tr>
                 </thead>
@@ -205,6 +215,11 @@
                                 {{ $row['total_nota'] > 0 ? 'Rp ' . number_format($row['total_nota'], 0, ',', '.') : '-' }}
                             </td>
 
+                            <!-- Cost -->
+                            <td class="py-2.5 px-4 text-right {{ $row['cost'] > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-muted-foreground/60' }}">
+                                {{ $row['cost'] > 0 ? 'Rp ' . number_format($row['cost'], 0, ',', '.') : '-' }}
+                            </td>
+
                             <!-- Profit -->
                             <td class="py-2.5 px-4 text-right bg-emerald-500/5 font-bold {{ $row['profit'] > 0 ? 'text-emerald-600 dark:text-emerald-400' : ($row['profit'] < 0 ? 'text-destructive' : 'text-muted-foreground/60') }}">
                                 @if($row['has_activity'])
@@ -216,7 +231,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="py-8 text-center text-muted-foreground">
+                            <td colspan="7" class="py-8 text-center text-muted-foreground">
                                 Tidak ada transaksi pada rentang tanggal yang dipilih.
                             </td>
                         </tr>
@@ -237,6 +252,9 @@
                         <td class="py-3 px-4 text-right text-indigo-600 dark:text-indigo-400">
                             Rp {{ number_format($summary['total_nota'], 0, ',', '.') }}
                         </td>
+                        <td class="py-3 px-4 text-right text-rose-600 dark:text-rose-400">
+                            Rp {{ number_format($summary['total_cost'], 0, ',', '.') }}
+                        </td>
                         <td class="py-3 px-4 text-right text-emerald-600 dark:text-emerald-400 bg-emerald-500/10">
                             Rp {{ number_format($summary['total_profit'], 0, ',', '.') }}
                         </td>
@@ -254,9 +272,9 @@
                 Rumus Perhitungan Profit Bersih:
             </div>
             <p class="text-[11px] leading-relaxed">
-                <code class="bg-muted px-1.5 py-0.5 rounded font-mono text-foreground font-semibold">Profit = Total Nota ke Customer - (Pembayaran ke IAS - Cash Back)</code>
+                <code class="bg-muted px-1.5 py-0.5 rounded font-mono text-foreground font-semibold">Profit = Total Nota ke Customer - (Pembayaran ke IAS - Cash Back) - Cost</code>
                 <br>
-                Biaya Bersih IAS dihitung dari nilai pembayaran operasional ke IAS dikurangi perolehan potongan Cash Back yang diterima.
+                Biaya Bersih IAS dihitung dari pembayaran IAS dikurangi Cash Back, lalu dikurangi total Cost pada periode/bulan aktif (otomatis kembali Rp 0 saat berganti bulan jika belum ada input Cost baru).
             </p>
         </div>
 

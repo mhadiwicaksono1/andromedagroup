@@ -43,6 +43,48 @@ class InvoiceController extends Controller
         return view('invoices.index', compact('invoices', 'customers', 'search', 'status', 'customerId'));
     }
 
+    public function unpaid(Request $request)
+    {
+        $search = $request->query('search');
+        $status = $request->query('status');
+        $customerId = $request->query('customer_id');
+
+        $query = Invoice::with(['customer', 'worksheetItems.worksheet', 'payments'])
+            ->whereNotIn('status_pembayaran', ['lunas', 'dibatalkan'])
+            ->where('sisa_piutang', '>', 0);
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nomor_nota', 'like', "%{$search}%")
+                  ->orWhereHas('customer', function ($c) use ($search) {
+                      $c->where('nama', 'like', "%{$search}%")
+                        ->orWhere('kode_customer', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($status && in_array($status, ['belum_lunas', 'sebagian'])) {
+            $query->where('status_pembayaran', $status);
+        }
+
+        if ($customerId) {
+            $query->where('customer_id', $customerId);
+        }
+
+        $summaryAll = (clone $query)->get();
+        $summary = [
+            'total_nota' => $summaryAll->count(),
+            'total_nilai_nota' => (float) $summaryAll->sum('total_nota'),
+            'total_dibayar' => (float) $summaryAll->sum('jumlah_dibayar'),
+            'total_sisa_piutang' => (float) $summaryAll->sum('sisa_piutang'),
+        ];
+
+        $invoices = $query->latest('tanggal')->latest('id')->paginate(15)->withQueryString();
+        $customers = Customer::where('status', 'active')->orderBy('nama')->get();
+
+        return view('invoices.unpaid', compact('invoices', 'customers', 'summary', 'search', 'status', 'customerId'));
+    }
+
     public function create(Request $request)
     {
         $nextNumber = Invoice::generateNumber();

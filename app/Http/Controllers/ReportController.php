@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cost;
 use App\Models\Customer;
 use App\Models\IasPayment;
 use App\Models\Invoice;
@@ -106,77 +107,25 @@ class ReportController extends Controller
 
     /**
      * Laporan Laba Rugi Operasional Kargo
-     * Menghitung Pendapatan Penjualan Jasa Kargo dikurangi Beban Pokok Maskapai/IAS per SMU
+     * Menghitung Pendapatan Penjualan Jasa Kargo dikurangi Beban Pokok aktual dari Pembayaran ke IAS (nominal kotor, status berhasil)
      */
     public function profitLoss(Request $request)
     {
         $startDate = $request->query('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->query('end_date', now()->toDateString());
         $customerId = $request->query('customer_id');
-        $modalRatePerKg = (float) $request->query('modal_rate', 1500); // Default modal maskapai & IAS per kg
 
-        $query = Worksheet::with(['items.customer'])
-            ->whereBetween('tanggal', [$startDate, $endDate])
-            ->where('status', '!=', 'draft');
-
-        if ($customerId) {
-            $query->whereHas('items', function ($q) use ($customerId) {
-                $q->where('customer_id', $customerId);
-            });
-        }
-
-        $worksheets = $query->orderBy('tanggal', 'desc')->get();
-
-        // Calculate P&L metrics per worksheet
-        $pnlRows = $worksheets->map(function ($ws) use ($modalRatePerKg, $customerId) {
-            $items = $customerId ? $ws->items->where('customer_id', $customerId) : $ws->items;
-            $beratKg = (float) $items->sum('berat_kg');
-            $pendapatan = (float) $items->sum('total_biaya');
-            $bebanPokok = $beratKg * $modalRatePerKg;
-            $labaKotor = $pendapatan - $bebanPokok;
-            $marginPersen = $pendapatan > 0 ? ($labaKotor / $pendapatan) * 100 : 0;
-
-            return [
-                'worksheet' => $ws,
-                'items_count' => $items->count(),
-                'total_koli' => (int) $items->sum('jumlah_koli'),
-                'total_berat_kg' => $beratKg,
-                'pendapatan' => $pendapatan,
-                'beban_pokok' => $bebanPokok,
-                'laba_kotor' => $labaKotor,
-                'margin_persen' => $marginPersen,
-                'customers' => $items->pluck('customer.nama')->filter()->unique()->values()->all(),
-            ];
-        });
-
-        $totalPendapatan = $pnlRows->sum('pendapatan');
-        $totalBeban = $pnlRows->sum('beban_pokok');
-        $totalLabaKotor = $totalPendapatan - $totalBeban;
-        $totalBerat = $pnlRows->sum('total_berat_kg');
-        $totalKoli = $pnlRows->sum('total_koli');
-        $overallMargin = $totalPendapatan > 0 ? ($totalLabaKotor / $totalPendapatan) * 100 : 0;
-
-        $summary = [
-            'total_pendapatan' => $totalPendapatan,
-            'total_beban' => $totalBeban,
-            'total_laba_kotor' => $totalLabaKotor,
-            'overall_margin' => $overallMargin,
-            'total_berat_kg' => $totalBerat,
-            'total_koli' => $totalKoli,
-            'total_smu' => $pnlRows->count(),
-        ];
-
+        $pnl = $this->buildProfitLossData($startDate, $endDate, $customerId);
         $customers = Customer::orderBy('nama')->get();
 
-        return view('reports.profit_loss', compact(
-            'pnlRows',
-            'summary',
-            'startDate',
-            'endDate',
-            'customerId',
-            'modalRatePerKg',
-            'customers'
-        ));
+        return view('reports.profit_loss', [
+            'pnlRows' => $pnl['pnlRows'],
+            'summary' => $pnl['summary'],
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'customerId' => $customerId,
+            'customers' => $customers,
+        ]);
     }
 
     public function printWorksheets(Request $request)
@@ -274,8 +223,25 @@ class ReportController extends Controller
         $startDate = $request->query('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->query('end_date', now()->toDateString());
         $customerId = $request->query('customer_id');
-        $modalRatePerKg = (float) $request->query('modal_rate', 1500);
 
+        $pnl = $this->buildProfitLossData($startDate, $endDate, $customerId);
+        $selectedCustomer = $customerId ? Customer::find($customerId) : null;
+
+        return view('reports.print_profit_loss', [
+            'pnlRows' => $pnl['pnlRows'],
+            'summary' => $pnl['summary'],
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'customerId' => $customerId,
+            'selectedCustomer' => $selectedCustomer,
+        ]);
+    }
+
+    /**
+     * Helper kalkulasi Laba Rugi menggunakan data aktual Pembayaran ke IAS (nominal kotor, status berhasil)
+     */
+    private function buildProfitLossData(string $startDate, string $endDate, ?string $customerId = null): array
+    {
         $query = Worksheet::with(['items.customer'])
             ->whereBetween('tanggal', [$startDate, $endDate])
             ->where('status', '!=', 'draft');
@@ -288,11 +254,34 @@ class ReportController extends Controller
 
         $worksheets = $query->orderBy('tanggal', 'desc')->get();
 
-        $pnlRows = $worksheets->map(function ($ws) use ($modalRatePerKg, $customerId) {
+        // Ambil seluruh pembayaran IAS berstatus 'berhasil' (belum di-soft-delete)
+        $successfulIas = IasPayment::where('status', 'berhasil')->get();
+
+        $normalizeSmu = function (?string $smu): string {
+            if (!$smu) {
+                return '';
+            }
+            return strtolower(str_replace(['-', ' '], '', trim($smu)));
+        };
+
+        $iasByWorksheetId = $successfulIas->whereNotNull('worksheet_id')->groupBy('worksheet_id');
+        $iasByNormalizedSmu = $successfulIas
+            ->filter(fn($p) => !empty($p->nomor_smu))
+            ->groupBy(fn($p) => $normalizeSmu($p->nomor_smu));
+
+        $pnlRows = $worksheets->map(function ($ws) use ($customerId, $iasByWorksheetId, $iasByNormalizedSmu, $normalizeSmu) {
             $items = $customerId ? $ws->items->where('customer_id', $customerId) : $ws->items;
             $beratKg = (float) $items->sum('berat_kg');
             $pendapatan = (float) $items->sum('total_biaya');
-            $bebanPokok = $beratKg * $modalRatePerKg;
+
+            // Cocokkan pembayaran IAS via worksheet_id atau nomor_smu yang dinormalisasi (tanpa duplikasi id)
+            $matchedById = $iasByWorksheetId->get($ws->id, collect());
+            $normSmu = $normalizeSmu($ws->nomor_smu);
+            $matchedBySmu = $normSmu !== '' ? $iasByNormalizedSmu->get($normSmu, collect()) : collect();
+            $matchedIas = $matchedById->concat($matchedBySmu)->unique('id');
+
+            // Beban Pokok & IAS diambil dari nominal kotor secara penuh per SMU
+            $bebanPokok = (float) $matchedIas->sum('nominal');
             $labaKotor = $pendapatan - $bebanPokok;
             $marginPersen = $pendapatan > 0 ? ($labaKotor / $pendapatan) * 100 : 0;
 
@@ -303,17 +292,19 @@ class ReportController extends Controller
                 'total_berat_kg' => $beratKg,
                 'pendapatan' => $pendapatan,
                 'beban_pokok' => $bebanPokok,
+                'has_ias_payment' => $matchedIas->isNotEmpty(),
+                'ias_count' => $matchedIas->count(),
                 'laba_kotor' => $labaKotor,
                 'margin_persen' => $marginPersen,
                 'customers' => $items->pluck('customer.nama')->filter()->unique()->values()->all(),
             ];
         });
 
-        $totalPendapatan = $pnlRows->sum('pendapatan');
-        $totalBeban = $pnlRows->sum('beban_pokok');
+        $totalPendapatan = (float) $pnlRows->sum('pendapatan');
+        $totalBeban = (float) $pnlRows->sum('beban_pokok');
         $totalLabaKotor = $totalPendapatan - $totalBeban;
-        $totalBerat = $pnlRows->sum('total_berat_kg');
-        $totalKoli = $pnlRows->sum('total_koli');
+        $totalBerat = (float) $pnlRows->sum('total_berat_kg');
+        $totalKoli = (int) $pnlRows->sum('total_koli');
         $overallMargin = $totalPendapatan > 0 ? ($totalLabaKotor / $totalPendapatan) * 100 : 0;
 
         $summary = [
@@ -324,19 +315,14 @@ class ReportController extends Controller
             'total_berat_kg' => $totalBerat,
             'total_koli' => $totalKoli,
             'total_smu' => $pnlRows->count(),
+            'total_smu_terbayar_ias' => $pnlRows->where('has_ias_payment', true)->count(),
+            'total_smu_belum_ias' => $pnlRows->where('has_ias_payment', false)->count(),
         ];
 
-        $selectedCustomer = $customerId ? Customer::find($customerId) : null;
-
-        return view('reports.print_profit_loss', compact(
-            'pnlRows',
-            'summary',
-            'startDate',
-            'endDate',
-            'customerId',
-            'modalRatePerKg',
-            'selectedCustomer'
-        ));
+        return [
+            'pnlRows' => $pnlRows,
+            'summary' => $summary,
+        ];
     }
 
     /**
@@ -404,7 +390,7 @@ class ReportController extends Controller
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF)); // UTF-8 BOM
 
             // Header Row 1
-            fputcsv($handle, ['TANGGAL', 'MUTASI - UANG MASUK', 'MUTASI - PEMBAYARAN KE IAS', 'CASH BACK', 'TOTAL NOTA KE CUSTOMER', 'PROFIT']);
+            fputcsv($handle, ['TANGGAL', 'MUTASI - UANG MASUK', 'MUTASI - PEMBAYARAN KE IAS', 'CASH BACK', 'TOTAL NOTA KE CUSTOMER', 'COST', 'PROFIT']);
 
             foreach ($data['rows'] as $r) {
                 fputcsv($handle, [
@@ -413,6 +399,7 @@ class ReportController extends Controller
                     $r['pembayaran_ias'],
                     $r['cashback'],
                     $r['total_nota'],
+                    $r['cost'],
                     $r['profit'],
                 ]);
             }
@@ -424,6 +411,7 @@ class ReportController extends Controller
                 $data['summary']['total_pembayaran_ias'],
                 $data['summary']['total_cashback'],
                 $data['summary']['total_nota'],
+                $data['summary']['total_cost'],
                 $data['summary']['total_profit'],
             ]);
 
@@ -448,12 +436,14 @@ class ReportController extends Controller
         $iasPayments = IasPayment::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();
         $invoices = Invoice::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();
         $worksheets = Worksheet::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();
+        $costs = Cost::whereBetween('tanggal', [$startDate, $endDate])->get();
 
         // Kelompokkan per tanggal
         $paymentsGrouped = $payments->groupBy(fn($p) => Carbon::parse($p->tanggal)->toDateString());
         $iasPaymentsGrouped = $iasPayments->groupBy(fn($p) => Carbon::parse($p->tanggal)->toDateString());
         $invoicesGrouped = $invoices->groupBy(fn($p) => Carbon::parse($p->tanggal)->toDateString());
         $worksheetsGrouped = $worksheets->groupBy(fn($w) => Carbon::parse($w->tanggal)->toDateString());
+        $costsGrouped = $costs->groupBy(fn($c) => Carbon::parse($c->tanggal)->toDateString());
 
         $rows = [];
         foreach ($period as $dateObj) {
@@ -463,11 +453,13 @@ class ReportController extends Controller
             $iasList = $iasPaymentsGrouped->get($dateStr, collect());
             $invList = $invoicesGrouped->get($dateStr, collect());
             $wsList = $worksheetsGrouped->get($dateStr, collect());
+            $costList = $costsGrouped->get($dateStr, collect());
 
             $uangMasuk = (float) ($pList->sum('jumlah') ?: $pList->sum('nominal'));
             $pembayaranIas = (float) $iasList->sum('nominal');
             $totalNota = (float) $invList->sum('total_nota');
             $tonaseKg = (float) $wsList->sum('total_berat_kg');
+            $costNominal = (float) $costList->sum('nominal');
 
             // Cashback: Ambil dari pembayaran IAS jika ada; jika 0, otomatis hitung dari tonase SMU hari tersebut x Rp 200
             $cashback = (float) $iasList->sum('cashback');
@@ -476,11 +468,11 @@ class ReportController extends Controller
             }
 
             // Rumus: Beban Bersih IAS = Pembayaran IAS - Cashback
-            // Profit = Total Nota - Beban Bersih IAS
+            // Profit = Total Nota - Beban Bersih IAS - Cost
             $bebanBersihIas = max(0, $pembayaranIas - $cashback);
-            $profit = $totalNota - $bebanBersihIas;
+            $profit = $totalNota - $bebanBersihIas - $costNominal;
 
-            $hasActivity = ($uangMasuk > 0 || $pembayaranIas > 0 || $cashback > 0 || $totalNota > 0 || $tonaseKg > 0);
+            $hasActivity = ($uangMasuk > 0 || $pembayaranIas > 0 || $cashback > 0 || $totalNota > 0 || $tonaseKg > 0 || $costNominal > 0);
 
             $rows[] = [
                 'tanggal' => $dateObj,
@@ -491,6 +483,7 @@ class ReportController extends Controller
                 'cashback' => $cashback,
                 'tonase_kg' => $tonaseKg,
                 'total_nota' => $totalNota,
+                'cost' => $costNominal,
                 'beban_bersih_ias' => $bebanBersihIas,
                 'profit' => $profit,
                 'has_activity' => $hasActivity,
@@ -502,6 +495,7 @@ class ReportController extends Controller
         $totalCashback = array_sum(array_column($rows, 'cashback'));
         $totalTonaseKg = array_sum(array_column($rows, 'tonase_kg'));
         $totalNota = array_sum(array_column($rows, 'total_nota'));
+        $totalCost = array_sum(array_column($rows, 'cost'));
         $totalBebanBersihIas = array_sum(array_column($rows, 'beban_bersih_ias'));
         $totalProfit = array_sum(array_column($rows, 'profit'));
         $marginProfitPersen = $totalNota > 0 ? ($totalProfit / $totalNota) * 100 : 0;
@@ -513,6 +507,7 @@ class ReportController extends Controller
             'total_tonase_kg' => $totalTonaseKg,
             'cashback_rate' => $cashbackRate,
             'total_nota' => $totalNota,
+            'total_cost' => $totalCost,
             'total_beban_bersih_ias' => $totalBebanBersihIas,
             'total_profit' => $totalProfit,
             'margin_profit_persen' => $marginProfitPersen,
