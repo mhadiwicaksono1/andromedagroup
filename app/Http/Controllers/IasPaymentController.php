@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -202,6 +203,7 @@ class IasPaymentController extends Controller
         } else {
             $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
             $rows = array_map(function ($line) {
+                $line = ltrim($line, "\xEF\xBB\xBF");
                 $delimiter = strpos($line, ';') !== false ? ';' : ',';
                 return str_getcsv($line, $delimiter);
             }, $lines);
@@ -765,8 +767,10 @@ class IasPaymentController extends Controller
         $sheet->getStyle("P2:R{$highestRow}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("S2:AC{$highestRow}")->getNumberFormat()->setFormatCode('#,##0.00');
 
-        // Auto size columns
-        foreach (range('A', $highestCol) as $colId) {
+        // Auto size columns (supports multi-letter columns such as AA..AD)
+        $highestColIndex = Coordinate::columnIndexFromString($highestCol);
+        for ($colIdx = 1; $colIdx <= $highestColIndex; $colIdx++) {
+            $colId = Coordinate::stringFromColumnIndex($colIdx);
             $sheet->getColumnDimension($colId)->setAutoSize(true);
         }
 
@@ -790,7 +794,11 @@ class IasPaymentController extends Controller
             $handle = fopen('php://output', 'w');
             fputs($handle, "\xEF\xBB\xBF");
 
-            fputcsv($handle, [
+            $writeRow = function (array $row) use ($handle) {
+                fputcsv($handle, $row, ';');
+            };
+
+            $writeRow([
                 'No',
                 'Nomor Kuitansi',
                 'No. BTB/TTB',
@@ -824,7 +832,7 @@ class IasPaymentController extends Controller
             ]);
 
             // Sample rows matching user's image exactly
-            fputcsv($handle, [
+            $writeRow([
                 '1',
                 'BTHPID2610000092',
                 'BTHCID26090016857',
@@ -857,7 +865,7 @@ class IasPaymentController extends Controller
                 '31.840,00',
             ]);
 
-            fputcsv($handle, [
+            $writeRow([
                 '',
                 'Total Kuitansi BTHPID2610000092',
                 '',
@@ -890,7 +898,7 @@ class IasPaymentController extends Controller
                 '31.840,00',
             ]);
 
-            fputcsv($handle, [
+            $writeRow([
                 '2',
                 'BTHPID2610000248',
                 'BTHCID26100000201',
@@ -923,7 +931,7 @@ class IasPaymentController extends Controller
                 '60.680,00',
             ]);
 
-            fputcsv($handle, [
+            $writeRow([
                 '3',
                 'BTHPID2610000412',
                 'BTHCID26100000370',

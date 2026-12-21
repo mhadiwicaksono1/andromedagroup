@@ -143,11 +143,14 @@
 
                     <div>
                         <label class="uk-form-label text-xs font-medium text-foreground mb-1 block">Origin (Asal Bandara) *</label>
-                        <select name="origin" class="uk-select text-xs font-semibold">
-                            <option value="lop" {{ old('origin', 'lop') === 'lop' ? 'selected' : '' }}>LOP — Lombok</option>
-                            <option value="sub" {{ old('origin') === 'sub' ? 'selected' : '' }}>SUB — Surabaya</option>
-                            <option value="dps" {{ old('origin') === 'dps' ? 'selected' : '' }}>DPS — Denpasar</option>
-                            <option value="cgk" {{ old('origin') === 'cgk' ? 'selected' : '' }}>CGK — Jakarta</option>
+                        <select name="origin" id="origin-select" class="uk-select text-xs font-semibold">
+                            @foreach(config('airports', []) as $region => $airports)
+                                <optgroup label="{{ $region }}">
+                                    @foreach($airports as $code => $label)
+                                        <option value="{{ $code }}" {{ old('origin', 'lop') === $code ? 'selected' : '' }}>{{ $label }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endforeach
                         </select>
                         @error('origin')
                             <p class="text-xs text-destructive mt-1">{{ $message }}</p>
@@ -626,8 +629,13 @@
             }
         });
 
-        // Initialize Select2 on existing item-customer
+        // Initialize Select2 on existing item-customer & origin
         $(document).ready(function() {
+            $('#origin-select').select2({
+                width: '100%',
+                placeholder: '-- Cari / Pilih Bandara --'
+            });
+
             $('.item-customer.select2').select2({
                 width: '100%',
                 placeholder: '-- Cari / Pilih Customer --'
