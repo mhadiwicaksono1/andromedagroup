@@ -27,6 +27,7 @@ class IasPayment extends Model
         'pndp',
         'tanggal',
         'nomor_nota',
+        'note',
         'invoice_id',
         'nomor_smu',
         'worksheet_id',

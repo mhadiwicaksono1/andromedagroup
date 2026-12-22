@@ -153,18 +153,59 @@
     </div>    <!-- Table of IAS Payments -->
     <div class="uk-card uk-card-default border border-border overflow-hidden">
         <div class="overflow-x-auto">
+            @php
+                $currentSort = $sort ?? 'tanggal';
+                $currentDirection = $direction ?? 'desc';
+                $sortUrl = function (string $column) use ($currentSort, $currentDirection) {
+                    $nextDirection = ($currentSort === $column && $currentDirection === 'asc') ? 'desc' : 'asc';
+                    $params = array_merge(
+                        collect(request()->query())->except(['page', 'sort', 'direction'])->all(),
+                        ['sort' => $column, 'direction' => $nextDirection]
+                    );
+                    return route('ias.payments.index', $params);
+                };
+                $sortIndicator = function (string $column) use ($currentSort, $currentDirection) {
+                    if ($currentSort !== $column) {
+                        return '<svg class="w-3 h-3 opacity-30 group-hover:opacity-70 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>';
+                    }
+                    return $currentDirection === 'asc'
+                        ? '<svg class="w-3 h-3 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path></svg>'
+                        : '<svg class="w-3 h-3 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>';
+                };
+            @endphp
             <table class="uk-table uk-table-divider uk-table-hover uk-table-small text-xs">
                 <thead>
                     <tr class="bg-muted/40 text-muted-foreground border-b border-border">
-                        <th class="py-3 px-4 font-medium">Tanggal</th>
-                        <th class="py-3 px-4 font-medium">No. Kuitansi / Transaksi</th>
-                        <th class="py-3 px-4 font-medium">Dasar Master SMU / AWB</th>
-                        <th class="py-3 px-4 font-medium">Koli &amp; Berat</th>
-                        <th class="py-3 px-4 font-medium">Dasar Nota</th>
-                        <th class="py-3 px-4 font-medium text-right">Rincian Handling</th>
-                        <th class="py-3 px-4 font-medium text-right">Total Bayar (Rp)</th>
-                        <th class="py-3 px-4 font-medium text-right text-teal-600 dark:text-teal-400">Cash Back (Rp)</th>
-                        <th class="py-3 px-4 font-medium text-center">Status</th>
+                        <th class="py-3 px-4 font-medium">
+                            <a href="{{ $sortUrl('tanggal') }}" class="group inline-flex items-center gap-1 hover:text-foreground transition-colors">Tanggal {!! $sortIndicator('tanggal') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium">
+                            <a href="{{ $sortUrl('no_kuitansi') }}" class="group inline-flex items-center gap-1 hover:text-foreground transition-colors">No. Kuitansi / Transaksi {!! $sortIndicator('no_kuitansi') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium">
+                            <a href="{{ $sortUrl('nomor_smu') }}" class="group inline-flex items-center gap-1 hover:text-foreground transition-colors">Dasar Master SMU / AWB {!! $sortIndicator('nomor_smu') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium">
+                            <a href="{{ $sortUrl('berat_kg') }}" class="group inline-flex items-center gap-1 hover:text-foreground transition-colors">Koli &amp; Berat {!! $sortIndicator('berat_kg') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium">
+                            <a href="{{ $sortUrl('nomor_nota') }}" class="group inline-flex items-center gap-1 hover:text-foreground transition-colors">Dasar Nota {!! $sortIndicator('nomor_nota') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium">
+                            <a href="{{ $sortUrl('note') }}" class="group inline-flex items-center gap-1 hover:text-foreground transition-colors">Note {!! $sortIndicator('note') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium text-right">
+                            <a href="{{ $sortUrl('handling') }}" class="group inline-flex items-center justify-end gap-1 hover:text-foreground transition-colors">Rincian Handling {!! $sortIndicator('handling') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium text-right">
+                            <a href="{{ $sortUrl('nominal') }}" class="group inline-flex items-center justify-end gap-1 hover:text-foreground transition-colors">Total Bayar (Rp) {!! $sortIndicator('nominal') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium text-right text-teal-600 dark:text-teal-400">
+                            <a href="{{ $sortUrl('cashback') }}" class="group inline-flex items-center justify-end gap-1 hover:text-foreground transition-colors">Cash Back (Rp) {!! $sortIndicator('cashback') !!}</a>
+                        </th>
+                        <th class="py-3 px-4 font-medium text-center">
+                            <a href="{{ $sortUrl('status') }}" class="group inline-flex items-center justify-center gap-1 hover:text-foreground transition-colors">Status {!! $sortIndicator('status') !!}</a>
+                        </th>
                         <th class="py-3 px-4 font-medium text-right">Aksi</th>
                     </tr>
                 </thead>
@@ -266,6 +307,32 @@
                                     <span class="text-[11px] text-muted-foreground italic">Belum Ada Nota</span>
                                 @endif
                             </td>
+                            <td class="py-3.5 px-4 align-top note-cell min-w-[160px]" data-note-url="{{ route('ias.payments.updateNote', $p) }}">
+                                <div class="note-display flex items-start gap-1.5 max-w-[220px]">
+                                    @if($p->note)
+                                        <span class="note-text text-[11px] font-medium text-destructive border border-destructive/40 bg-destructive/5 rounded px-1.5 py-0.5 break-words whitespace-pre-line" data-note="{{ $p->note }}">{{ $p->note }}</span>
+                                    @else
+                                        <span class="note-text text-[11px] text-muted-foreground italic" data-note="">-</span>
+                                    @endif
+                                    @if(auth()->user()->hasPermission('ias_payments.note'))
+                                        <button type="button" class="btn-edit-note text-muted-foreground hover:text-primary p-0.5 rounded transition-colors flex-shrink-0" title="Edit Note">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                                            </svg>
+                                        </button>
+                                    @endif
+                                </div>
+                                @if(auth()->user()->hasPermission('ias_payments.note'))
+                                    <div class="note-editor hidden space-y-1.5 max-w-[240px]">
+                                        <textarea rows="2" class="note-input uk-textarea text-xs w-full" placeholder="Tulis note...">{{ $p->note }}</textarea>
+                                        <div class="flex items-center gap-1.5">
+                                            <button type="button" class="btn-save-note uk-btn uk-btn-primary uk-btn-xs shadow-xs">Simpan</button>
+                                            <button type="button" class="btn-cancel-note uk-btn uk-btn-default uk-btn-xs">Batal</button>
+                                        </div>
+                                        <div class="note-feedback text-[10px]"></div>
+                                    </div>
+                                @endif
+                            </td>
                             <td class="py-3.5 px-4 text-right whitespace-nowrap font-mono text-[11px]">
                                 @if($p->handling > 0 || $p->adm_fee > 0 || $p->pndp > 0)
                                     <div><span class="text-muted-foreground text-[10px]">Hndl:</span> {{ number_format($p->handling, 0, ',', '.') }}</div>
@@ -307,7 +374,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="py-12 text-center text-muted-foreground">
+                            <td colspan="11" class="py-12 text-center text-muted-foreground">
                                 Belum ada catatan pembayaran dari perusahaan ke IAS. Silakan klik tombol <strong>Import Pembayaran IAS</strong> atau <strong>Catat Manual</strong>.
                             </td>
                         </tr>
@@ -384,3 +451,89 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+        document.querySelectorAll('.note-cell').forEach(function (cell) {
+            const display = cell.querySelector('.note-display');
+            const editor = cell.querySelector('.note-editor');
+            const textEl = cell.querySelector('.note-text');
+            const input = cell.querySelector('.note-input');
+            const editBtn = cell.querySelector('.btn-edit-note');
+            const saveBtn = cell.querySelector('.btn-save-note');
+            const cancelBtn = cell.querySelector('.btn-cancel-note');
+            const feedback = cell.querySelector('.note-feedback');
+
+            if (!editBtn || !editor || !input) return;
+
+            editBtn.addEventListener('click', function () {
+                input.value = textEl.dataset.note || '';
+                display.classList.add('hidden');
+                editor.classList.remove('hidden');
+                feedback.textContent = '';
+                feedback.className = 'note-feedback text-[10px]';
+                input.focus();
+            });
+
+            cancelBtn.addEventListener('click', function () {
+                editor.classList.add('hidden');
+                display.classList.remove('hidden');
+                feedback.textContent = '';
+            });
+
+            async function saveNote() {
+                saveBtn.disabled = true;
+                feedback.textContent = 'Menyimpan...';
+                feedback.className = 'note-feedback text-[10px] text-muted-foreground';
+
+                try {
+                    const response = await fetch(cell.dataset.noteUrl, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
+                        body: JSON.stringify({ note: input.value }),
+                    });
+
+                    const data = await response.json().catch(function () { return {}; });
+
+                    if (!response.ok) {
+                        const errorMsg = data.errors?.note?.[0] || data.message || 'Gagal menyimpan note.';
+                        throw new Error(errorMsg);
+                    }
+
+                    const savedNote = data.note || '';
+                    textEl.dataset.note = savedNote;
+                    textEl.textContent = savedNote || '-';
+                    textEl.className = savedNote
+                        ? 'note-text text-[11px] font-medium text-destructive border border-destructive/40 bg-destructive/5 rounded px-1.5 py-0.5 break-words whitespace-pre-line'
+                        : 'note-text text-[11px] text-muted-foreground italic';
+                    editor.classList.add('hidden');
+                    display.classList.remove('hidden');
+                } catch (err) {
+                    feedback.textContent = err.message || 'Gagal menyimpan note.';
+                    feedback.className = 'note-feedback text-[10px] text-destructive';
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            }
+
+            saveBtn.addEventListener('click', saveNote);
+
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    cancelBtn.click();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    saveNote();
+                }
+            });
+        });
+    });
+</script>
+@endpush

@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\IasPayment;
 use App\Models\Invoice;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Worksheet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -245,6 +248,135 @@ class IasPaymentTest extends TestCase
             'nomor_transaksi_ias' => $payload['nomor_transaksi_ias'],
             'worksheet_id' => $worksheet->id,
             'nomor_smu' => $worksheet->nomor_smu,
+        ]);
+    }
+
+    public function test_ias_payments_table_can_be_sorted_by_header_columns()
+    {
+        $user = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+
+        IasPayment::create([
+            'nomor_transaksi_ias' => 'IAS-SORT-A',
+            'tanggal' => now()->toDateString(),
+            'nomor_smu' => 'SMU-SORT-A',
+            'nominal' => 100000,
+            'status' => 'berhasil',
+            'user_id' => $user->id,
+        ]);
+        IasPayment::create([
+            'nomor_transaksi_ias' => 'IAS-SORT-B',
+            'tanggal' => now()->toDateString(),
+            'nomor_smu' => 'SMU-SORT-B',
+            'nominal' => 900000,
+            'status' => 'berhasil',
+            'user_id' => $user->id,
+        ]);
+
+        $asc = $this->actingAs($user)->get(route('ias.payments.index', [
+            'sort' => 'nominal',
+            'direction' => 'asc',
+        ]));
+        $asc->assertStatus(200);
+        $asc->assertSeeInOrder(['SMU-SORT-A', 'SMU-SORT-B']);
+
+        $desc = $this->actingAs($user)->get(route('ias.payments.index', [
+            'sort' => 'nominal',
+            'direction' => 'desc',
+        ]));
+        $desc->assertStatus(200);
+        $desc->assertSeeInOrder(['SMU-SORT-B', 'SMU-SORT-A']);
+
+        // Invalid sort column falls back safely
+        $invalid = $this->actingAs($user)->get(route('ias.payments.index', [
+            'sort' => 'not_a_column',
+            'direction' => 'asc; DROP TABLE ias_payments',
+        ]));
+        $invalid->assertStatus(200);
+    }
+
+    public function test_authorized_user_can_update_ias_payment_note_inline()
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $payment = IasPayment::create([
+            'nomor_transaksi_ias' => 'IAS-NOTE-1',
+            'tanggal' => now()->toDateString(),
+            'nominal' => 50000,
+            'status' => 'berhasil',
+            'user_id' => $admin->id,
+        ]);
+
+        $index = $this->actingAs($admin)->get(route('ias.payments.index'));
+        $index->assertStatus(200);
+        $index->assertSee('Note');
+        $index->assertSee('title="Edit Note"', false);
+
+        $response = $this->actingAs($admin)->patchJson(route('ias.payments.updateNote', $payment), [
+            'note' => 'Sudah dicek ke kuitansi IAS',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'note' => 'Sudah dicek ke kuitansi IAS',
+        ]);
+        $this->assertDatabaseHas('ias_payments', [
+            'id' => $payment->id,
+            'note' => 'Sudah dicek ke kuitansi IAS',
+        ]);
+
+        // Clearing note stores null
+        $clear = $this->actingAs($admin)->patchJson(route('ias.payments.updateNote', $payment), [
+            'note' => '   ',
+        ]);
+        $clear->assertStatus(200);
+        $this->assertNull($payment->fresh()->note);
+    }
+
+    public function test_note_update_requires_ias_payments_note_permission()
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $payment = IasPayment::create([
+            'nomor_transaksi_ias' => 'IAS-NOTE-2',
+            'tanggal' => now()->toDateString(),
+            'nominal' => 75000,
+            'status' => 'berhasil',
+            'user_id' => $admin->id,
+        ]);
+
+        // Custom role: only allowed to view IAS payments, without note permission
+        $role = Role::create([
+            'name' => 'Viewer IAS',
+            'slug' => 'viewer-ias',
+            'is_system' => false,
+        ]);
+        $viewPerm = Permission::where('slug', 'ias_payments.view')->firstOrFail();
+        $role->syncPermissions([$viewPerm->id]);
+
+        $viewer = User::factory()->create([
+            'role' => 'viewer-ias',
+            'role_id' => $role->id,
+            'status' => 'active',
+        ]);
+
+        $index = $this->actingAs($viewer)->get(route('ias.payments.index'));
+        $index->assertStatus(200);
+        $index->assertDontSee('title="Edit Note"', false);
+
+        $denied = $this->actingAs($viewer)->patchJson(route('ias.payments.updateNote', $payment), [
+            'note' => 'Tidak boleh',
+        ]);
+        $denied->assertStatus(403);
+        $this->assertNull($payment->fresh()->note);
+
+        // Keuangan role gets ias_payments.note from the migration
+        $keuangan = User::factory()->create(['role' => 'keuangan', 'status' => 'active']);
+        $allowed = $this->actingAs($keuangan)->patchJson(route('ias.payments.updateNote', $payment), [
+            'note' => 'Diisi oleh keuangan',
+        ]);
+        $allowed->assertStatus(200);
+        $this->assertDatabaseHas('ias_payments', [
+            'id' => $payment->id,
+            'note' => 'Diisi oleh keuangan',
         ]);
     }
 }

@@ -38,6 +38,7 @@ class IasPaymentController extends Controller
                   ->orWhere('consignee', 'like', "%{$search}%")
                   ->orWhere('komoditi', 'like', "%{$search}%")
                   ->orWhere('nomor_nota', 'like', "%{$search}%")
+                  ->orWhere('note', 'like', "%{$search}%")
                   ->orWhere('catatan', 'like', "%{$search}%")
                   ->orWhereHas('invoices.customer', function ($cq) use ($search) {
                       $cq->where('nama', 'like', "%{$search}%")
@@ -58,7 +59,32 @@ class IasPaymentController extends Controller
             $query->where('bank_pengirim', $bank);
         }
 
-        $payments = $query->latest('tanggal')->latest('id')->paginate(15)->withQueryString();
+        // Sortable columns (whitelist) for clickable table headers
+        $sortableColumns = [
+            'tanggal' => 'tanggal',
+            'no_kuitansi' => 'COALESCE(no_kuitansi, nomor_transaksi_ias)',
+            'nomor_smu' => 'nomor_smu',
+            'berat_kg' => 'berat_kg',
+            'nomor_nota' => 'nomor_nota',
+            'note' => 'note',
+            'handling' => 'handling',
+            'nominal' => 'nominal',
+            'cashback' => 'cashback',
+            'status' => 'status',
+        ];
+
+        $sort = (string) $request->query('sort', 'tanggal');
+        if (!array_key_exists($sort, $sortableColumns)) {
+            $sort = 'tanggal';
+        }
+
+        $direction = strtolower((string) $request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $payments = $query
+            ->orderByRaw($sortableColumns[$sort] . ' ' . $direction)
+            ->orderBy('id', $direction)
+            ->paginate(15)
+            ->withQueryString();
 
         // Calculate KPI summaries
         $allIasPayments = IasPayment::all();
@@ -78,7 +104,9 @@ class IasPaymentController extends Controller
             'startDate',
             'endDate',
             'status',
-            'bank'
+            'bank',
+            'sort',
+            'direction'
         ));
     }
 
@@ -968,6 +996,30 @@ class IasPaymentController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    public function updateNote(Request $request, IasPayment $iasPayment)
+    {
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:1000',
+        ]);
+
+        $note = isset($validated['note']) ? trim($validated['note']) : null;
+        if ($note === '') {
+            $note = null;
+        }
+
+        $iasPayment->update(['note' => $note]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'note' => $note,
+                'message' => 'Note berhasil disimpan.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Note berhasil disimpan.');
     }
 
     public function destroy(IasPayment $iasPayment)

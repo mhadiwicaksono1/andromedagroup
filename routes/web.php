@@ -118,6 +118,11 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/{iasPayment}', [IasPaymentController::class, 'destroy'])->name('destroy');
     });
 
+    // Update inline note on IAS payment (permission: ias_payments.note)
+    Route::patch('/ias-payments/{iasPayment}/note', [IasPaymentController::class, 'updateNote'])
+        ->middleware('permission:ias_payments.note')
+        ->name('ias.payments.updateNote');
+
     // Tahap 5: Laporan & Monitoring
     Route::prefix('reports')->name('reports.')->group(function () {
         // Laporan Lembar Kerja (Bisa diakses pengguna dengan izin laporan lembar kerja)
