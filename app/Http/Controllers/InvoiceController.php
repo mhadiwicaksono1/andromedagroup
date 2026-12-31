@@ -82,7 +82,34 @@ class InvoiceController extends Controller
         $invoices = $query->latest('tanggal')->latest('id')->paginate(15)->withQueryString();
         $customers = Customer::where('status', 'active')->orderBy('nama')->get();
 
-        return view('invoices.unpaid', compact('invoices', 'customers', 'summary', 'search', 'status', 'customerId'));
+        // Data customer terpilih (untuk tombol & modal "Bayar Piutang" per customer)
+        $selectedCustomer = null;
+        $selectedCustomerUnpaidInvoices = collect();
+        $selectedCustomerTotalPiutang = 0.0;
+        if ($customerId) {
+            $selectedCustomer = Customer::find($customerId);
+            if ($selectedCustomer) {
+                $selectedCustomerUnpaidInvoices = Invoice::where('customer_id', $selectedCustomer->id)
+                    ->whereNotIn('status_pembayaran', ['lunas', 'dibatalkan'])
+                    ->where('sisa_piutang', '>', 0)
+                    ->orderBy('tanggal', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->get();
+                $selectedCustomerTotalPiutang = (float) $selectedCustomerUnpaidInvoices->sum('sisa_piutang');
+            }
+        }
+
+        return view('invoices.unpaid', compact(
+            'invoices',
+            'customers',
+            'summary',
+            'search',
+            'status',
+            'customerId',
+            'selectedCustomer',
+            'selectedCustomerUnpaidInvoices',
+            'selectedCustomerTotalPiutang'
+        ));
     }
 
     public function create(Request $request)
@@ -126,12 +153,34 @@ class InvoiceController extends Controller
         ]);
 
         return DB::transaction(function () use ($request) {
+            $requestedIds = array_values(array_unique($request->worksheet_ids));
+
+            // Kunci baris item agar dua permintaan nota bersamaan tidak bisa menagih item yang sama
             $items = WorksheetItem::with(['worksheet', 'customer'])
-                ->whereIn('id', $request->worksheet_ids)
-                ->where('customer_id', $request->customer_id)
-                ->where('status', 'selesai')
-                ->whereNull('invoice_id')
+                ->whereIn('id', $requestedIds)
+                ->lockForUpdate()
                 ->get();
+
+            $hasInvalidItem = $items->count() !== count($requestedIds)
+                || $items->contains(function ($item) use ($request) {
+                    return (int) $item->customer_id !== (int) $request->customer_id
+                        || $item->status !== 'selesai'
+                        || $item->invoice_id !== null;
+                });
+
+            if ($hasInvalidItem) {
+                $hasAlreadyInvoiced = $items->contains(function ($item) {
+                    return $item->invoice_id !== null || $item->status === 'dinotakan';
+                });
+
+                $message = $hasAlreadyInvoiced
+                    ? 'Sebagian atau seluruh data lembar kerja sudah dinotakan dan tidak dapat dinotakan kembali.'
+                    : 'Tidak ada lembar kerja kargo valid yang dipilih.';
+
+                return redirect()->back()
+                    ->withInput()
+                    ->with('error', $message);
+            }
 
             if ($items->isEmpty()) {
                 return redirect()->back()
@@ -292,13 +341,26 @@ class InvoiceController extends Controller
                 }
             }
 
-            // 4. Batalkan alokasi pembayaran terkait
+            // 4. Batalkan alokasi pembayaran terkait.
+            // Dana yang sebelumnya dialokasikan ke nota ini dikembalikan menjadi saldo customer
+            // karena nota dibatalkan (piutangnya dihapus, namun uang yang sudah diterima tetap tercatat).
             foreach ($invoice->allocations as $alloc) {
                 $payment = $alloc->payment;
+                $allocatedAmount = (float) $alloc->jumlah_alokasi;
                 $alloc->delete();
-                if ($payment) {
-                    $payment->sisa_lebih_bayar = (float) $payment->sisa_lebih_bayar + (float) $alloc->jumlah_alokasi;
-                    $payment->save();
+
+                if ($payment && $allocatedAmount > 0 && $payment->customer_id) {
+                    $customer = \App\Models\Customer::whereKey($payment->customer_id)->lockForUpdate()->first();
+                    if ($customer) {
+                        $customer->creditSaldo($allocatedAmount, [
+                            'tanggal' => now()->toDateString(),
+                            'sumber' => 'pembatalan_nota',
+                            'referensi' => $invoice->nomor_nota,
+                            'keterangan' => 'Saldo dari pembatalan nota ' . $invoice->nomor_nota . ' (ref. pembayaran ' . $payment->nomor_pembayaran . ')',
+                            'payment_id' => $payment->id,
+                            'user_id' => auth()->id(),
+                        ]);
+                    }
                 }
             }
 

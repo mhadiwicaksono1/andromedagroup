@@ -156,6 +156,7 @@
                     <span class="text-base font-bold text-foreground font-mono" id="sum-sisa-akhir">Rp 0</span>
                 </div>
             </div>
+            <p id="excess-saldo-note" class="hidden text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-2"></p>
         </div>
 
         <!-- Submit Footer -->
@@ -275,6 +276,18 @@
         document.getElementById('sum-nominal-bayar').textContent = 'Rp ' + nominalInput.toLocaleString('id-ID');
         document.getElementById('sum-alokasi-nota').textContent = 'Rp ' + totalAllocated.toLocaleString('id-ID');
         document.getElementById('sum-sisa-akhir').textContent = 'Rp ' + sisaAkhir.toLocaleString('id-ID');
+
+        const excess = Math.max(0, nominalInput - totalAllocated);
+        const excessNote = document.getElementById('excess-saldo-note');
+        if (excessNote) {
+            if (excess > 0) {
+                excessNote.classList.remove('hidden');
+                excessNote.textContent = 'Kelebihan bayar Rp ' + excess.toLocaleString('id-ID') + ' akan otomatis dicatat sebagai saldo customer.';
+            } else {
+                excessNote.classList.add('hidden');
+                excessNote.textContent = '';
+            }
+        }
     }
 
     $(document).ready(function () {

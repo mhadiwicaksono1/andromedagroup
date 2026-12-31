@@ -58,7 +58,7 @@
             </a>
             @endif
 
-            @if(auth()->user()->hasPermission('worksheets.edit') && $worksheet->status !== 'dinotakan')
+            @if(auth()->user()->hasPermission('worksheets.edit') && !$worksheet->isLockedFromEditing())
                 <a href="{{ route('worksheets.edit', $worksheet) }}" class="uk-btn uk-btn-secondary uk-btn-sm text-xs shadow-xs">
                     Edit SMU / Customer
                 </a>

@@ -10,12 +10,20 @@
             <h1 class="text-lg sm:text-xl font-bold tracking-tight text-foreground">Master Pelanggan (Customer)</h1>
             <p class="text-xs text-muted-foreground mt-0.5">Kelola data pelanggan sebagai referensi utama lembar kerja dan penagihan nota kargo.</p>
         </div>
-        <a href="{{ route('customers.create') }}" class="uk-btn uk-btn-primary uk-btn-sm text-xs flex items-center gap-1.5 self-start shadow-sm">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-            </svg>
-            <span>Tambah Customer Baru</span>
-        </a>
+        <div class="flex items-center gap-2 flex-wrap self-start">
+            <a href="{{ route('customers.history') }}" class="uk-btn uk-btn-secondary uk-btn-sm text-xs flex items-center gap-1.5 shadow-xs">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span>History Saldo</span>
+            </a>
+            <a href="{{ route('customers.create') }}" class="uk-btn uk-btn-primary uk-btn-sm text-xs flex items-center gap-1.5 shadow-sm">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                </svg>
+                <span>Tambah Customer Baru</span>
+            </a>
+        </div>
     </div>
 
     <!-- Search & Filter Controls -->
@@ -58,6 +66,7 @@
                         <th class="py-3 px-4 font-medium">Alamat</th>
                         <th class="py-3 px-4 font-medium text-center">Lembar Kerja</th>
                         <th class="py-3 px-4 font-medium text-right">Sisa Piutang</th>
+                        <th class="py-3 px-4 font-medium text-right">Saldo</th>
                         <th class="py-3 px-4 font-medium text-center">Status</th>
                         <th class="py-3 px-4 font-medium text-right">Aksi</th>
                     </tr>
@@ -110,6 +119,9 @@
                             <td class="py-3.5 px-4 text-right font-bold font-mono {{ $c->total_sisa_piutang > 0 ? 'text-destructive' : 'text-muted-foreground' }}">
                                 Rp {{ number_format($c->total_sisa_piutang ?? 0, 0, ',', '.') }}
                             </td>
+                            <td class="py-3.5 px-4 text-right font-bold font-mono {{ ($c->saldo ?? 0) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground' }}">
+                                Rp {{ number_format($c->saldo ?? 0, 0, ',', '.') }}
+                            </td>
                             <td class="py-3.5 px-4 text-center">
                                 @if($c->status === 'active')
                                     <span class="uk-label uk-label-success text-[10px]">Aktif</span>
@@ -157,7 +169,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-12 text-center text-muted-foreground">
+                            <td colspan="9" class="py-12 text-center text-muted-foreground">
                                 Tidak ada data customer ditemukan.
                             </td>
                         </tr>

@@ -67,6 +67,7 @@
                     <option value="">Semua Metode</option>
                     <option value="transfer" {{ $metode === 'transfer' ? 'selected' : '' }}>Transfer Bank BCA</option>
                     <option value="tunai" {{ $metode === 'tunai' ? 'selected' : '' }}>Cash</option>
+                    <option value="saldo" {{ $metode === 'saldo' ? 'selected' : '' }}>Saldo Customer</option>
                 </select>
 
                 <input type="date" name="start_date" value="{{ $startDate }}" title="Dari Tanggal" class="uk-input text-xs w-auto">
@@ -120,7 +121,7 @@
                             </td>
                             <td class="py-3.5 px-4 whitespace-nowrap">
                                 <span class="badge-metode-{{ $p->metode ?? 'transfer' }}">
-                                    {{ $p->metode === 'transfer' ? 'Transfer Bank BCA' : ($p->metode === 'tunai' || $p->metode === 'cash' ? 'Cash' : ucfirst($p->metode)) }}
+                                    {{ $p->metode === 'transfer' ? 'Transfer Bank BCA' : ($p->metode === 'tunai' || $p->metode === 'cash' ? 'Cash' : ($p->metode === 'saldo' ? 'Saldo Customer' : ucfirst($p->metode))) }}
                                 </span>
                             </td>
                             <td class="py-3.5 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">

@@ -24,6 +24,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/', [CargoDashboardController::class, 'index'])->name('cargo.dashboard');
 
     // Tahap 2: Master Customer
+    // History saldo customer (didefinisikan sebelum /customers/{customer} agar tidak tertangkap route model binding)
+    Route::get('/customers/history', [CustomerController::class, 'history'])
+        ->middleware('permission:customers.view')
+        ->name('customers.history');
+
     Route::prefix('customers')->name('customers.')->group(function () {
         Route::middleware(['permission:customers.create'])->group(function () {
             Route::get('/create', [CustomerController::class, 'create'])->name('create');
@@ -44,6 +49,11 @@ Route::middleware(['auth'])->group(function () {
 
         Route::middleware(['permission:customers.delete'])->group(function () {
             Route::delete('/{customer}', [CustomerController::class, 'destroy'])->name('destroy');
+        });
+
+        // Tambah saldo manual customer (deposit / top-up)
+        Route::middleware(['permission:customers.saldo'])->group(function () {
+            Route::post('/{customer}/saldo', [CustomerController::class, 'addSaldo'])->name('saldo.add');
         });
     });
 
@@ -88,6 +98,11 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/invoices/{invoice}/payments', [PaymentController::class, 'storeForInvoice'])
         ->middleware('permission:invoices.view,invoices.unpaid,payments.create')
         ->name('invoices.payments.store');
+
+    // Bayar piutang customer (tanpa memilih nota) dari menu Nota Belum Terbayar
+    Route::post('/invoices/unpaid/{customer}/pay', [PaymentController::class, 'storeForCustomer'])
+        ->middleware('permission:invoices.view,invoices.unpaid,payments.create')
+        ->name('invoices.unpaid.pay');
 
     Route::middleware(['permission:invoices.view'])->prefix('invoices')->name('invoices.')->group(function () {
         Route::get('/', [InvoiceController::class, 'index'])->name('index');

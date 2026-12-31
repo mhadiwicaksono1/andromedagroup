@@ -47,8 +47,12 @@ class IasPaymentController extends Controller
             });
         }
 
-        if ($startDate && $endDate) {
-            $query->whereBetween('tanggal', [$startDate, $endDate]);
+        if ($startDate) {
+            $query->whereDate('tanggal', '>=', $startDate);
+        }
+
+        if ($endDate) {
+            $query->whereDate('tanggal', '<=', $endDate);
         }
 
         if ($status) {

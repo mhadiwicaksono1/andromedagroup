@@ -145,7 +145,7 @@
                                         </svg>
                                     </a>
 
-                                    @if(auth()->user()->isOperasional() && $ws->status !== 'dinotakan')
+                                    @if(auth()->user()->isOperasional() && !$ws->isLockedFromEditing())
                                         <a href="{{ route('worksheets.edit', $ws) }}" title="Edit Lembar Kerja"
                                            class="uk-btn uk-btn-ghost uk-btn-sm p-1.5 text-muted-foreground hover:text-foreground">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

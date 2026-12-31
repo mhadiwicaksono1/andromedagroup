@@ -70,6 +70,20 @@ class Worksheet extends Model
         });
     }
 
+    public function hasInvoicedItems(): bool
+    {
+        if ($this->relationLoaded('items')) {
+            return $this->items->contains(fn ($item) => $item->invoice_id !== null);
+        }
+
+        return $this->items()->whereNotNull('invoice_id')->exists();
+    }
+
+    public function isLockedFromEditing(): bool
+    {
+        return $this->status === 'dinotakan' || $this->hasInvoicedItems();
+    }
+
     public function getDisplayKoliSmuAttribute(): int
     {
         return $this->koli_smu ?: (int) $this->total_koli;

@@ -432,7 +432,10 @@ class ReportController extends Controller
         $startDateTime = $startDate . ' 00:00:00';
         $endDateTime = $endDate . ' 23:59:59';
 
-        $payments = Payment::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();
+        // Pembayaran menggunakan saldo customer bukan penerimaan kas baru (cash inflow sudah tercatat saat saldo terbentuk)
+        $payments = Payment::where('metode', '!=', 'saldo')
+            ->whereBetween('tanggal', [$startDateTime, $endDateTime])
+            ->get();
         $iasPayments = IasPayment::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();
         $invoices = Invoice::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();
         $worksheets = Worksheet::whereBetween('tanggal', [$startDateTime, $endDateTime])->get();

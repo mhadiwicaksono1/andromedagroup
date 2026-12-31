@@ -21,6 +21,7 @@ class Customer extends Model
         'tarif_pecahan',
         'tarif_pernama',
         'roundup_active',
+        'saldo',
     ];
 
     protected $casts = [
@@ -28,6 +29,7 @@ class Customer extends Model
         'tarif_pecahan' => 'decimal:2',
         'tarif_pernama' => 'decimal:2',
         'roundup_active' => 'boolean',
+        'saldo' => 'decimal:2',
     ];
 
     public function calculateItemTotal(float $beratKg, float $tarifPerKg): float
@@ -80,6 +82,86 @@ class Customer extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function saldoHistories()
+    {
+        return $this->hasMany(CustomerSaldoHistory::class)->latest('tanggal')->latest('id');
+    }
+
+    /**
+     * Tambah saldo customer (credit) dan catat riwayat mutasinya.
+     * Harus dipanggil di dalam DB transaction agar lockForUpdate bekerja.
+     */
+    public function creditSaldo(float $jumlah, array $meta = []): ?CustomerSaldoHistory
+    {
+        $jumlah = round($jumlah, 2);
+        if ($jumlah <= 0) {
+            return null;
+        }
+
+        $fresh = static::whereKey($this->id)->lockForUpdate()->firstOrFail();
+        $awal = (float) $fresh->saldo;
+        $akhir = round($awal + $jumlah, 2);
+
+        $fresh->saldo = $akhir;
+        $fresh->save();
+
+        $this->saldo = $fresh->saldo;
+        $this->syncOriginalAttribute('saldo');
+
+        return $fresh->saldoHistories()->create([
+            'tanggal' => $meta['tanggal'] ?? now()->toDateString(),
+            'tipe' => 'masuk',
+            'jumlah' => $jumlah,
+            'saldo_awal' => $awal,
+            'saldo_akhir' => $akhir,
+            'sumber' => $meta['sumber'] ?? null,
+            'referensi' => $meta['referensi'] ?? null,
+            'keterangan' => $meta['keterangan'] ?? null,
+            'payment_id' => $meta['payment_id'] ?? null,
+            'user_id' => $meta['user_id'] ?? auth()->id(),
+        ]);
+    }
+
+    /**
+     * Kurangi saldo customer (debit) untuk pembayaran piutang dan catat riwayat mutasinya.
+     * Harus dipanggil di dalam DB transaction agar lockForUpdate bekerja.
+     */
+    public function debitSaldo(float $jumlah, array $meta = []): ?CustomerSaldoHistory
+    {
+        $jumlah = round($jumlah, 2);
+        if ($jumlah <= 0) {
+            return null;
+        }
+
+        $fresh = static::whereKey($this->id)->lockForUpdate()->firstOrFail();
+        $awal = (float) $fresh->saldo;
+
+        if ($jumlah > $awal + 0.0001) {
+            throw new \RuntimeException('Saldo customer tidak mencukupi.');
+        }
+
+        $akhir = round($awal - $jumlah, 2);
+
+        $fresh->saldo = $akhir;
+        $fresh->save();
+
+        $this->saldo = $fresh->saldo;
+        $this->syncOriginalAttribute('saldo');
+
+        return $fresh->saldoHistories()->create([
+            'tanggal' => $meta['tanggal'] ?? now()->toDateString(),
+            'tipe' => 'keluar',
+            'jumlah' => $jumlah,
+            'saldo_awal' => $awal,
+            'saldo_akhir' => $akhir,
+            'sumber' => $meta['sumber'] ?? null,
+            'referensi' => $meta['referensi'] ?? null,
+            'keterangan' => $meta['keterangan'] ?? null,
+            'payment_id' => $meta['payment_id'] ?? null,
+            'user_id' => $meta['user_id'] ?? auth()->id(),
+        ]);
+    }
+
     public function getSisaHutangAttribute(): float
     {
         return (float) $this->invoices()
@@ -106,7 +188,9 @@ class Customer extends Model
             ];
         });
 
-        $payments = $this->payments()->get()->map(function ($pay) {
+        // Pembayaran menggunakan saldo bukan penerimaan kas baru (saldo sudah tercatat saat pembayaran awal),
+        // jadi tidak dihitung lagi sebagai kredit di kartu piutang agar tidak double-count.
+        $payments = $this->payments()->where('metode', '!=', 'saldo')->get()->map(function ($pay) {
             return [
                 'id' => $pay->id,
                 'tanggal' => $pay->tanggal,

@@ -119,38 +119,76 @@
     </div>
 
     <!-- Filter Form -->
-    <div class="uk-card uk-card-default border border-border p-4">
-        <form action="{{ route('ias.payments.index') }}" method="GET" class="flex flex-col sm:flex-row items-center gap-3">
-            <div class="relative flex-1 w-full">
-                <input type="text" name="search" value="{{ $search }}" placeholder="Cari nomor transaksi IAS, nomor nota, nomor SMU, atau catatan..."
-                       class="uk-input text-xs w-full">
+    <div class="uk-card uk-card-default border border-border p-4 sm:p-5">
+        <form action="{{ route('ias.payments.index') }}" method="GET" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
+                <div class="sm:col-span-2 lg:col-span-4">
+                    <label for="ias-search" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Pencarian</label>
+                    <input id="ias-search" type="text" name="search" value="{{ $search }}"
+                           placeholder="Cari no. transaksi, kuitansi, nota, SMU, catatan..."
+                           class="uk-input text-xs w-full">
+                </div>
+
+                <div class="lg:col-span-2">
+                    <label for="ias-start-date" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Dari Tanggal</label>
+                    <input id="ias-start-date" type="date" name="start_date" value="{{ $startDate }}" class="uk-input text-xs w-full">
+                </div>
+
+                <div class="lg:col-span-2">
+                    <label for="ias-end-date" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Sampai Tanggal</label>
+                    <input id="ias-end-date" type="date" name="end_date" value="{{ $endDate }}" class="uk-input text-xs w-full">
+                </div>
+
+                <div class="lg:col-span-2">
+                    <label for="ias-bank" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Bank Pengirim</label>
+                    <select id="ias-bank" name="bank" class="uk-select text-xs w-full">
+                        <option value="">Semua Bank</option>
+                        <option value="BCA" {{ $bank === 'BCA' ? 'selected' : '' }}>BCA</option>
+                        <option value="Mandiri" {{ $bank === 'Mandiri' ? 'selected' : '' }}>Mandiri</option>
+                        <option value="BNI" {{ $bank === 'BNI' ? 'selected' : '' }}>BNI</option>
+                        <option value="BRI" {{ $bank === 'BRI' ? 'selected' : '' }}>BRI</option>
+                    </select>
+                </div>
+
+                <div class="lg:col-span-2">
+                    <label for="ias-status" class="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Status</label>
+                    <select id="ias-status" name="status" class="uk-select text-xs w-full">
+                        <option value="">Semua Status</option>
+                        <option value="berhasil" {{ $status === 'berhasil' ? 'selected' : '' }}>Berhasil</option>
+                        <option value="pending" {{ $status === 'pending' ? 'selected' : '' }}>Pending</option>
+                        <option value="gagal" {{ $status === 'gagal' ? 'selected' : '' }}>Gagal</option>
+                    </select>
+                </div>
             </div>
 
-            <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap sm:flex-nowrap">
-                <select name="bank" class="uk-select text-xs">
-                    <option value="">Semua Bank</option>
-                    <option value="BCA" {{ $bank === 'BCA' ? 'selected' : '' }}>BCA</option>
-                    <option value="Mandiri" {{ $bank === 'Mandiri' ? 'selected' : '' }}>Mandiri</option>
-                    <option value="BNI" {{ $bank === 'BNI' ? 'selected' : '' }}>BNI</option>
-                    <option value="BRI" {{ $bank === 'BRI' ? 'selected' : '' }}>BRI</option>
-                </select>
-
-                <select name="status" class="uk-select text-xs">
-                    <option value="">Semua Status</option>
-                    <option value="berhasil" {{ $status === 'berhasil' ? 'selected' : '' }}>Berhasil</option>
-                    <option value="pending" {{ $status === 'pending' ? 'selected' : '' }}>Pending</option>
-                    <option value="gagal" {{ $status === 'gagal' ? 'selected' : '' }}>Gagal</option>
-                </select>
-
-                <button type="submit" class="uk-btn uk-btn-primary uk-btn-sm text-xs shadow-xs">
-                    Cari
-                </button>
-                <a href="{{ route('ias.payments.index') }}" class="uk-btn uk-btn-default uk-btn-sm text-xs shadow-xs">
-                    Reset
-                </a>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-border/70">
+                <span class="text-[11px] text-muted-foreground">
+                    @if($startDate || $endDate)
+                        Menampilkan transaksi periode
+                        <strong class="text-foreground">{{ $startDate ?: 'awal' }}</strong> s/d
+                        <strong class="text-foreground">{{ $endDate ?: 'sekarang' }}</strong>.
+                    @else
+                        Menampilkan seluruh periode transaksi.
+                    @endif
+                </span>
+                <div class="flex items-center justify-end gap-2">
+                    @if($search || $bank || $status || $startDate || $endDate)
+                        <a href="{{ route('ias.payments.index') }}" class="uk-btn uk-btn-ghost uk-btn-sm text-xs text-destructive">
+                            Reset Filter
+                        </a>
+                    @endif
+                    <button type="submit" class="uk-btn uk-btn-primary uk-btn-sm text-xs shadow-xs flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"></path>
+                        </svg>
+                        <span>Terapkan Filter</span>
+                    </button>
+                </div>
             </div>
         </form>
-    </div>    <!-- Table of IAS Payments -->
+    </div>
+
+    <!-- Table of IAS Payments -->
     <div class="uk-card uk-card-default border border-border overflow-hidden">
         <div class="overflow-x-auto">
             @php

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\CustomerSaldoHistory;
 use App\Models\Invoice;
 use App\Models\WorksheetItem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CustomerController extends Controller
 {
@@ -105,9 +107,100 @@ class CustomerController extends Controller
         return view('customers.statement', compact('customer', 'kartuPiutang', 'totalSisaHutang'));
     }
 
+    /**
+     * Sub menu History: riwayat mutasi saldo customer (masuk/keluar).
+     */
+    public function history(Request $request)
+    {
+        $customerId = $request->query('customer_id');
+        $tipe = $request->query('tipe');
+        $startDate = $request->query('start_date');
+        $endDate = $request->query('end_date');
+        $search = $request->query('search');
+
+        $query = CustomerSaldoHistory::with(['customer', 'user', 'payment']);
+
+        if ($customerId) {
+            $query->where('customer_id', $customerId);
+        }
+
+        if ($tipe && in_array($tipe, ['masuk', 'keluar'])) {
+            $query->where('tipe', $tipe);
+        }
+
+        if ($startDate) {
+            $query->whereDate('tanggal', '>=', $startDate);
+        }
+
+        if ($endDate) {
+            $query->whereDate('tanggal', '<=', $endDate);
+        }
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('keterangan', 'like', "%{$search}%")
+                  ->orWhere('referensi', 'like', "%{$search}%")
+                  ->orWhereHas('customer', function ($cq) use ($search) {
+                      $cq->where('nama', 'like', "%{$search}%")
+                         ->orWhere('kode_customer', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        $summaryAll = (clone $query)->get();
+        $summary = [
+            'total_masuk' => (float) $summaryAll->where('tipe', 'masuk')->sum('jumlah'),
+            'total_keluar' => (float) $summaryAll->where('tipe', 'keluar')->sum('jumlah'),
+            'total_transaksi' => $summaryAll->count(),
+            'total_saldo_customer' => (float) Customer::sum('saldo'),
+        ];
+
+        $histories = $query->orderByDesc('tanggal')->orderByDesc('id')->paginate(15)->withQueryString();
+        $customers = Customer::orderBy('nama')->get();
+
+        return view('customers.history', compact(
+            'histories',
+            'customers',
+            'summary',
+            'customerId',
+            'tipe',
+            'startDate',
+            'endDate',
+            'search'
+        ));
+    }
+
     public function edit(Customer $customer)
     {
         return view('customers.edit', compact('customer'));
+    }
+
+    /**
+     * Tambah saldo customer secara manual (deposit / top-up).
+     */
+    public function addSaldo(Request $request, Customer $customer)
+    {
+        $validated = $request->validate([
+            'tanggal' => 'required|date',
+            'jumlah' => 'required|numeric|min:1',
+            'keterangan' => 'nullable|string|max:500',
+        ]);
+
+        DB::transaction(function () use ($customer, $validated) {
+            $customer->creditSaldo((float) $validated['jumlah'], [
+                'tanggal' => $validated['tanggal'],
+                'sumber' => 'topup_manual',
+                'referensi' => 'TOPUP-' . now()->format('YmdHis'),
+                'keterangan' => !empty($validated['keterangan']) ? $validated['keterangan'] : 'Penambahan saldo manual',
+                'user_id' => auth()->id(),
+            ]);
+        });
+
+        return redirect()->back()->with(
+            'success',
+            'Saldo customer ' . $customer->nama . ' berhasil ditambahkan sebesar Rp '
+                . number_format((float) $validated['jumlah'], 0, ',', '.') . '.'
+        );
     }
 
     public function update(Request $request, Customer $customer)
@@ -188,6 +281,7 @@ class CustomerController extends Controller
         return response()->json([
             'status' => 'success',
             'customer' => $customer,
+            'saldo' => (float) $customer->saldo,
             'sisa_hutang_sebelumnya' => $sisaHutang,
             'unbilled_worksheets' => $unbilledItems,
             'unpaid_invoices' => $unpaidInvoices,

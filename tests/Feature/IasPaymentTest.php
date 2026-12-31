@@ -379,4 +379,55 @@ class IasPaymentTest extends TestCase
             'note' => 'Diisi oleh keuangan',
         ]);
     }
+
+    public function test_ias_payments_can_be_filtered_by_date_range()
+    {
+        $user = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+
+        IasPayment::create([
+            'nomor_transaksi_ias' => 'IAS-DATE-OLD',
+            'no_kuitansi' => 'KW-OLD-DATE',
+            'tanggal' => '2026-12-01',
+            'nomor_smu' => 'SMU-OLD-DATE',
+            'nominal' => 100000,
+            'status' => 'berhasil',
+            'user_id' => $user->id,
+        ]);
+        IasPayment::create([
+            'nomor_transaksi_ias' => 'IAS-DATE-NEW',
+            'no_kuitansi' => 'KW-NEW-DATE',
+            'tanggal' => '2026-12-20',
+            'nomor_smu' => 'SMU-NEW-DATE',
+            'nominal' => 200000,
+            'status' => 'berhasil',
+            'user_id' => $user->id,
+        ]);
+
+        // Rentang tanggal: hanya transaksi dalam rentang yang tampil
+        $range = $this->actingAs($user)->get(route('ias.payments.index', [
+            'start_date' => '2026-12-10',
+            'end_date' => '2026-12-25',
+        ]));
+        $range->assertStatus(200);
+        $range->assertSee('SMU-NEW-DATE');
+        $range->assertDontSee('SMU-OLD-DATE');
+        $range->assertSee('name="start_date"', false);
+        $range->assertSee('name="end_date"', false);
+
+        // Hanya start_date (tanpa end_date) tetap memfilter
+        $startOnly = $this->actingAs($user)->get(route('ias.payments.index', [
+            'start_date' => '2026-12-15',
+        ]));
+        $startOnly->assertStatus(200);
+        $startOnly->assertSee('SMU-NEW-DATE');
+        $startOnly->assertDontSee('SMU-OLD-DATE');
+
+        // Hanya end_date (tanpa start_date) tetap memfilter
+        $endOnly = $this->actingAs($user)->get(route('ias.payments.index', [
+            'end_date' => '2026-12-05',
+        ]));
+        $endOnly->assertStatus(200);
+        $endOnly->assertSee('SMU-OLD-DATE');
+        $endOnly->assertDontSee('SMU-NEW-DATE');
+    }
 }

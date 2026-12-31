@@ -375,6 +375,24 @@
             border-color: #7c3aed !important;
         }
 
+        .badge-metode-saldo {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.15rem 0.55rem;
+            border-radius: 0.25rem;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            background-color: #e0e7ff !important; /* indigo-100 */
+            color: #3730a3 !important;            /* indigo-800 */
+            border: 1px solid #a5b4fc !important;
+        }
+        html.dark .badge-metode-saldo {
+            background-color: rgba(55, 48, 163, 0.35) !important;
+            color: #a5b4fc !important;
+            border-color: #4338ca !important;
+        }
+
         /* App Brand Logo Theme Switching */
         .app-logo-transparent {
             display: inline-block !important;
@@ -449,11 +467,20 @@
                     @if(auth()->user()->hasPermission('customers.view'))
                     <!-- Master Customer -->
                     <a href="{{ route('customers.index') }}" 
-                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('customers.*') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
-                        <svg class="w-4 h-4 {{ request()->routeIs('customers.*') ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ (request()->routeIs('customers.*') && !request()->routeIs('customers.history')) ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ (request()->routeIs('customers.*') && !request()->routeIs('customers.history')) ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
                         </svg>
                         <span>Master Customer</span>
+                    </a>
+
+                    <!-- History Saldo Customer -->
+                    <a href="{{ route('customers.history') }}" 
+                       class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors {{ request()->routeIs('customers.history') ? 'bg-secondary text-secondary-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70' }}">
+                        <svg class="w-4 h-4 {{ request()->routeIs('customers.history') ? 'text-primary' : 'text-muted-foreground' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>History Saldo Customer</span>
                     </a>
                     @endif
 
@@ -724,6 +751,8 @@
                     <span class="font-semibold text-foreground">
                         @if(request()->routeIs('cargo.dashboard'))
                             Dashboard Operasional
+                        @elseif(request()->routeIs('customers.history'))
+                            History Saldo Customer
                         @elseif(request()->routeIs('customers.*'))
                             Master Pelanggan
                         @elseif(request()->routeIs('worksheets.unbilled'))

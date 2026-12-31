@@ -437,4 +437,168 @@ class InvoiceTest extends TestCase
         $this->assertEquals(0, $invoice->sisa_piutang);
         $this->assertEquals('lunas', $invoice->status_pembayaran);
     }
+
+    public function test_already_invoiced_worksheet_items_cannot_be_invoiced_again(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $customer = Customer::create([
+            'kode_customer' => 'CUST-DUP-INV',
+            'nama' => 'Customer Duplicate Invoice',
+            'status' => 'active',
+        ]);
+
+        $worksheet = Worksheet::create([
+            'nomor_lembar_kerja' => 'LK-DUP-0001',
+            'tanggal' => now(),
+            'nomor_smu' => 'SMU-DUP-0001',
+            'status' => 'selesai',
+            'tipe' => 'pecahan',
+            'user_id' => $user->id,
+        ]);
+
+        $item1 = WorksheetItem::create([
+            'worksheet_id' => $worksheet->id,
+            'customer_id' => $customer->id,
+            'jumlah_koli' => 1,
+            'berat_kg' => 10,
+            'tarif_per_kg' => 2000,
+            'total_biaya' => 20000,
+            'status' => 'selesai',
+        ]);
+        $item2 = WorksheetItem::create([
+            'worksheet_id' => $worksheet->id,
+            'customer_id' => $customer->id,
+            'jumlah_koli' => 1,
+            'berat_kg' => 10,
+            'tarif_per_kg' => 2000,
+            'total_biaya' => 20000,
+            'status' => 'selesai',
+        ]);
+
+        $payload = fn (string $nomor, array $ids) => [
+            'nomor_nota' => $nomor,
+            'tipe_nota' => 'pecahan',
+            'tanggal' => now()->toDateString(),
+            'customer_id' => $customer->id,
+            'worksheet_ids' => $ids,
+            'sisa_hutang_sebelumnya' => 0,
+            'penyesuaian_biaya' => 0,
+            'jumlah_dibayar' => 0,
+        ];
+
+        // Terbitkan nota pertama untuk item1
+        $nomor1 = Invoice::generateNumber();
+        $first = $this->actingAs($user)->post(route('invoices.store'), $payload($nomor1, [$item1->id]));
+        $first->assertRedirect();
+
+        $invoice1 = Invoice::where('nomor_nota', $nomor1)->firstOrFail();
+        $this->assertEquals($invoice1->id, $item1->fresh()->invoice_id);
+        $this->assertEquals('dinotakan', $item1->fresh()->status);
+
+        // Coba terbitkan nota lagi untuk item yang sudah dinotakan -> harus ditolak
+        $nomor2 = Invoice::generateNumber();
+        $second = $this->actingAs($user)->post(route('invoices.store'), $payload($nomor2, [$item1->id]));
+        $second->assertRedirect();
+        $second->assertSessionHas('error');
+        $this->assertDatabaseMissing('invoices', ['nomor_nota' => $nomor2]);
+        $this->assertEquals($invoice1->id, $item1->fresh()->invoice_id);
+
+        // Campuran item yang sudah dinotakan + item belum dinotakan -> seluruh permintaan ditolak
+        $nomor3 = Invoice::generateNumber();
+        $third = $this->actingAs($user)->post(route('invoices.store'), $payload($nomor3, [$item1->id, $item2->id]));
+        $third->assertRedirect();
+        $third->assertSessionHas('error');
+        $this->assertDatabaseMissing('invoices', ['nomor_nota' => $nomor3]);
+        $this->assertEquals($invoice1->id, $item1->fresh()->invoice_id);
+        $this->assertNull($item2->fresh()->invoice_id);
+        $this->assertEquals('selesai', $item2->fresh()->status);
+    }
+
+    public function test_partially_invoiced_worksheet_cannot_be_edited_or_updated(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $customer = Customer::create([
+            'kode_customer' => 'CUST-PARTIAL-INV',
+            'nama' => 'Customer Partial Invoice',
+            'status' => 'active',
+        ]);
+
+        $worksheet = Worksheet::create([
+            'nomor_lembar_kerja' => 'LK-PART-0001',
+            'tanggal' => now(),
+            'nomor_smu' => 'SMU-PART-0001',
+            'status' => 'selesai',
+            'tipe' => 'pecahan',
+            'user_id' => $user->id,
+        ]);
+
+        $item1 = WorksheetItem::create([
+            'worksheet_id' => $worksheet->id,
+            'customer_id' => $customer->id,
+            'jumlah_koli' => 1,
+            'berat_kg' => 10,
+            'tarif_per_kg' => 2000,
+            'total_biaya' => 20000,
+            'status' => 'selesai',
+        ]);
+        $item2 = WorksheetItem::create([
+            'worksheet_id' => $worksheet->id,
+            'customer_id' => $customer->id,
+            'jumlah_koli' => 1,
+            'berat_kg' => 10,
+            'tarif_per_kg' => 2000,
+            'total_biaya' => 20000,
+            'status' => 'selesai',
+        ]);
+
+        // Notakan item1 saja (worksheet belum berstatus dinotakan karena item2 masih terbuka)
+        $nomor = Invoice::generateNumber();
+        $this->actingAs($user)->post(route('invoices.store'), [
+            'nomor_nota' => $nomor,
+            'tipe_nota' => 'pecahan',
+            'tanggal' => now()->toDateString(),
+            'customer_id' => $customer->id,
+            'worksheet_ids' => [$item1->id],
+            'sisa_hutang_sebelumnya' => 0,
+            'penyesuaian_biaya' => 0,
+            'jumlah_dibayar' => 0,
+        ])->assertRedirect();
+
+        $invoice = Invoice::where('nomor_nota', $nomor)->firstOrFail();
+        $worksheet->refresh();
+        $this->assertEquals('selesai', $worksheet->status);
+        $this->assertTrue($worksheet->isLockedFromEditing());
+
+        // Edit harus diblokir
+        $edit = $this->actingAs($user)->get(route('worksheets.edit', $worksheet));
+        $edit->assertRedirect(route('worksheets.show', $worksheet));
+        $edit->assertSessionHas('error');
+
+        // Update harus diblokir dan tidak menghapus/mengubah item yang sudah dinotakan
+        $update = $this->actingAs($user)->put(route('worksheets.update', $worksheet), [
+            'nomor_lembar_kerja' => $worksheet->nomor_lembar_kerja,
+            'tanggal' => now()->toDateString(),
+            'nomor_smu' => $worksheet->nomor_smu,
+            'tipe' => 'pecahan',
+            'origin' => 'lop',
+            'status' => 'selesai',
+            'items' => [
+                ['customer_id' => $customer->id, 'jumlah_koli' => 1, 'berat_kg' => 10, 'tarif_per_kg' => 2000],
+                ['customer_id' => $customer->id, 'jumlah_koli' => 1, 'berat_kg' => 10, 'tarif_per_kg' => 2000],
+            ],
+        ]);
+        $update->assertRedirect(route('worksheets.show', $worksheet));
+        $update->assertSessionHas('error');
+
+        $this->assertDatabaseHas('worksheet_items', [
+            'id' => $item1->id,
+            'invoice_id' => $invoice->id,
+            'status' => 'dinotakan',
+        ]);
+        $this->assertDatabaseHas('worksheet_items', [
+            'id' => $item2->id,
+            'invoice_id' => null,
+            'status' => 'selesai',
+        ]);
+    }
 }

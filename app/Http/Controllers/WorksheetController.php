@@ -197,9 +197,9 @@ class WorksheetController extends Controller
 
     public function edit(Worksheet $worksheet)
     {
-        if ($worksheet->status === 'dinotakan') {
+        if ($worksheet->isLockedFromEditing()) {
             return redirect()->route('worksheets.show', $worksheet)
-                ->with('error', 'Lembar kerja yang sudah dinotakan tidak dapat diedit.');
+                ->with('error', 'Lembar kerja yang sudah atau sebagian sudah dinotakan tidak dapat diedit.');
         }
 
         $worksheet->load('items.customer');
@@ -210,9 +210,9 @@ class WorksheetController extends Controller
 
     public function update(Request $request, Worksheet $worksheet)
     {
-        if ($worksheet->status === 'dinotakan') {
+        if ($worksheet->isLockedFromEditing()) {
             return redirect()->route('worksheets.show', $worksheet)
-                ->with('error', 'Lembar kerja yang sudah dinotakan tidak dapat diedit.');
+                ->with('error', 'Lembar kerja yang sudah atau sebagian sudah dinotakan tidak dapat diedit.');
         }
 
         $tipe = $request->input('tipe', $worksheet->tipe ?? 'pecahan');
@@ -350,8 +350,8 @@ class WorksheetController extends Controller
             'status' => 'required|in:draft,selesai',
         ]);
 
-        if ($worksheet->status === 'dinotakan') {
-            return redirect()->back()->with('error', 'Lembar kerja sudah dinotakan dan tidak dapat diubah statusnya.');
+        if ($worksheet->isLockedFromEditing()) {
+            return redirect()->back()->with('error', 'Lembar kerja sudah atau sebagian sudah dinotakan dan tidak dapat diubah statusnya.');
         }
 
         $worksheet->update(['status' => $validated['status']]);
