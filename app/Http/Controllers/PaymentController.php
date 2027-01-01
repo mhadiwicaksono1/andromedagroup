@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PaymentController extends Controller
 {
@@ -437,7 +438,7 @@ class PaymentController extends Controller
         $validated = $request->validate([
             'tanggal' => 'required|date',
             'jumlah' => 'required|numeric|min:1',
-            'metode' => 'required|string|in:transfer,tunai,cash,giro,qris',
+            'metode' => 'required|string|in:transfer,tunai,cash,giro,qris,saldo',
             'catatan' => 'nullable|string|max:500',
         ]);
 
@@ -453,7 +454,29 @@ class PaymentController extends Controller
             return redirect()->back()->with('error', 'Jumlah pembayaran melebihi sisa piutang (Maks: Rp ' . number_format($invoice->sisa_piutang, 0, ',', '.') . ').');
         }
 
-        DB::transaction(function () use ($validated, $invoice) {
+        $isSaldo = $validated['metode'] === 'saldo';
+
+        if ($isSaldo) {
+            $saldoCustomer = (float) (Customer::find($invoice->customer_id)?->saldo ?? 0);
+            if ($saldoCustomer + 0.0001 < (float) $validated['jumlah']) {
+                return redirect()->back()->with('error', 'Saldo customer tidak mencukupi (Saldo tersedia: Rp ' . number_format($saldoCustomer, 0, ',', '.') . ').');
+            }
+        }
+
+        DB::transaction(function () use ($validated, $invoice, $isSaldo) {
+            $lockedCustomer = null;
+
+            if ($isSaldo) {
+                $lockedCustomer = Customer::whereKey($invoice->customer_id)->lockForUpdate()->first();
+                $saldoTersedia = (float) ($lockedCustomer?->saldo ?? 0);
+
+                if (!$lockedCustomer || $saldoTersedia + 0.0001 < (float) $validated['jumlah']) {
+                    throw ValidationException::withMessages([
+                        'jumlah' => 'Saldo customer tidak mencukupi (Saldo tersedia: Rp ' . number_format($saldoTersedia, 0, ',', '.') . ').',
+                    ]);
+                }
+            }
+
             $payment = Payment::create([
                 'nomor_pembayaran' => Payment::generateNumber(),
                 'tanggal' => $validated['tanggal'],
@@ -465,14 +488,25 @@ class PaymentController extends Controller
                 'user_id' => auth()->id(),
             ]);
 
+            if ($isSaldo && $lockedCustomer) {
+                $lockedCustomer->debitSaldo((float) $validated['jumlah'], [
+                    'tanggal' => $validated['tanggal'],
+                    'sumber' => 'pembayaran_piutang',
+                    'referensi' => $payment->nomor_pembayaran,
+                    'keterangan' => 'Pembayaran nota ' . $invoice->nomor_nota . ' via saldo customer' . (!empty($validated['catatan']) ? ' — ' . $validated['catatan'] : ''),
+                    'payment_id' => $payment->id,
+                    'user_id' => auth()->id(),
+                ]);
+            }
+
             PaymentAllocation::create([
                 'payment_id' => $payment->id,
                 'invoice_id' => $invoice->id,
                 'jumlah_alokasi' => $validated['jumlah'],
             ]);
 
-            $totalDibayarBaru = $invoice->jumlah_dibayar + $validated['jumlah'];
-            $sisaPiutangBaru = max(0, $invoice->total_nota - $totalDibayarBaru);
+            $totalDibayarBaru = (float) $invoice->jumlah_dibayar + (float) $validated['jumlah'];
+            $sisaPiutangBaru = max(0, (float) $invoice->total_nota - $totalDibayarBaru);
             $statusPembayaran = ($sisaPiutangBaru <= 0) ? 'lunas' : 'sebagian';
 
             $invoice->update([
@@ -482,7 +516,11 @@ class PaymentController extends Controller
             ]);
         });
 
+        $message = $isSaldo
+            ? 'Pembayaran sebesar Rp ' . number_format($validated['jumlah'], 0, ',', '.') . ' via saldo customer untuk nota ' . $invoice->nomor_nota . ' berhasil dicatat!'
+            : 'Pembayaran sebesar Rp ' . number_format($validated['jumlah'], 0, ',', '.') . ' untuk nota ' . $invoice->nomor_nota . ' berhasil dicatat!';
+
         return redirect()->back(fallback: route('invoices.show', $invoice))
-            ->with('success', 'Pembayaran sebesar Rp ' . number_format($validated['jumlah'], 0, ',', '.') . ' untuk nota ' . $invoice->nomor_nota . ' berhasil dicatat!');
+            ->with('success', $message);
     }
 }

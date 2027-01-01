@@ -60,6 +60,7 @@
                         <div>
                             <span class="text-xs font-bold text-foreground block">Total Saldo Piutang Berjalan Customer:</span>
                             <span class="text-[11px] text-muted-foreground block" id="debt-count-text">Memuat tagihan...</span>
+                            <span class="text-[11px] text-muted-foreground block">Saldo Customer: <strong class="font-mono text-emerald-600 dark:text-emerald-400" id="customer-saldo-text">Rp 0</strong></span>
                         </div>
                     </div>
                     <div class="text-right">
@@ -88,10 +89,12 @@
                     <label class="uk-form-label text-xs font-semibold text-foreground uppercase tracking-wider mb-1.5 block">
                         Metode Pembayaran *
                     </label>
-                    <select name="metode" required class="uk-select text-xs">
+                    <select name="metode" id="select_metode" required class="uk-select text-xs">
+                        <option value="saldo" id="option_metode_saldo" class="hidden" disabled>Gunakan Saldo Customer</option>
                         <option value="transfer">Transfer Bank BCA</option>
                         <option value="tunai">Cash</option>
                     </select>
+                    <span id="metode-saldo-help" class="text-[10px] text-muted-foreground mt-1 block"></span>
                 </div>
 
                 <div>
@@ -175,6 +178,48 @@
 <script>
     let unpaidInvoices = [];
     let totalDebt = 0;
+    let customerSaldo = 0;
+
+    function applyMetodeLimit() {
+        const select = document.getElementById('select_metode');
+        const input = document.getElementById('input_jumlah');
+        const help = document.getElementById('metode-saldo-help');
+        if (!select || !input) return;
+
+        if (select.value === 'saldo') {
+            const max = Math.min(customerSaldo, totalDebt);
+            input.max = max > 0 ? max : '';
+            if (max > 0 && ((parseFloat(input.value) || 0) > max || !input.value)) {
+                input.value = max;
+            }
+            if (help) {
+                help.textContent = 'Saldo customer Rp ' + customerSaldo.toLocaleString('id-ID')
+                    + ' — pembayaran akan memotong saldo (maks. Rp ' + max.toLocaleString('id-ID') + ').';
+            }
+        } else {
+            input.removeAttribute('max');
+            if (help) help.textContent = '';
+        }
+
+        calculateAllocation();
+    }
+
+    function syncMetodeSaldoOption() {
+        const select = document.getElementById('select_metode');
+        const option = document.getElementById('option_metode_saldo');
+        if (!select || !option) return;
+
+        const canUseSaldo = customerSaldo > 0 && totalDebt > 0;
+        option.disabled = !canUseSaldo;
+        option.classList.toggle('hidden', !canUseSaldo);
+        option.textContent = 'Gunakan Saldo Customer (Rp ' + customerSaldo.toLocaleString('id-ID') + ')';
+
+        if (!canUseSaldo && select.value === 'saldo') {
+            select.value = 'transfer';
+        }
+
+        applyMetodeLimit();
+    }
 
     async function onCustomerSelect() {
         const customerId = document.getElementById('select_customer').value;
@@ -191,7 +236,8 @@
             statusText.textContent = 'Pilih customer terlebih dahulu';
             unpaidInvoices = [];
             totalDebt = 0;
-            calculateAllocation();
+            customerSaldo = 0;
+            syncMetodeSaldoOption();
             return;
         }
 
@@ -200,12 +246,15 @@
             const data = await res.json();
 
             totalDebt = parseFloat(data.sisa_hutang_sebelumnya) || 0;
+            customerSaldo = parseFloat(data.saldo ?? data.customer?.saldo ?? 0) || 0;
             unpaidInvoices = data.unpaid_invoices || [];
 
             // Update banner
             banner.classList.remove('hidden');
             document.getElementById('debt-amount-text').textContent = 'Rp ' + totalDebt.toLocaleString('id-ID');
             document.getElementById('debt-count-text').textContent = unpaidInvoices.length + ' Nota belum lunas';
+            const saldoText = document.getElementById('customer-saldo-text');
+            if (saldoText) saldoText.textContent = 'Rp ' + customerSaldo.toLocaleString('id-ID');
 
             if (unpaidInvoices.length === 0) {
                 emptyBox.classList.remove('hidden');
@@ -221,7 +270,7 @@
                 statusText.textContent = unpaidInvoices.length + ' Nota siap dialokasikan';
             }
 
-            calculateAllocation();
+            syncMetodeSaldoOption();
         } catch (err) {
             console.error('Fetch customer debt error:', err);
         }
@@ -277,7 +326,9 @@
         document.getElementById('sum-alokasi-nota').textContent = 'Rp ' + totalAllocated.toLocaleString('id-ID');
         document.getElementById('sum-sisa-akhir').textContent = 'Rp ' + sisaAkhir.toLocaleString('id-ID');
 
-        const excess = Math.max(0, nominalInput - totalAllocated);
+        const metodeSelect = document.getElementById('select_metode');
+        const isSaldoMethod = metodeSelect && metodeSelect.value === 'saldo';
+        const excess = isSaldoMethod ? 0 : Math.max(0, nominalInput - totalAllocated);
         const excessNote = document.getElementById('excess-saldo-note');
         if (excessNote) {
             if (excess > 0) {
@@ -289,6 +340,38 @@
             }
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectMetode = document.getElementById('select_metode');
+        if (selectMetode) {
+            selectMetode.addEventListener('change', function () {
+                if (this.value === 'saldo' && (customerSaldo <= 0 || totalDebt <= 0)) {
+                    this.value = 'transfer';
+                }
+                applyMetodeLimit();
+            });
+        }
+
+        const form = document.getElementById('form-create-payment');
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                const select = document.getElementById('select_metode');
+                const amount = parseFloat(document.getElementById('input_jumlah').value) || 0;
+                if (select && select.value === 'saldo') {
+                    if (customerSaldo <= 0) {
+                        e.preventDefault();
+                        alert('Saldo customer Rp 0. Pembayaran via saldo tidak dapat dilakukan.');
+                    } else if (amount > customerSaldo) {
+                        e.preventDefault();
+                        alert('Jumlah pembayaran melebihi saldo customer (Rp ' + customerSaldo.toLocaleString('id-ID') + ').');
+                    } else if (amount > totalDebt) {
+                        e.preventDefault();
+                        alert('Jumlah pembayaran melebihi total sisa piutang (Rp ' + totalDebt.toLocaleString('id-ID') + ').');
+                    }
+                }
+            });
+        }
+    });
 
     $(document).ready(function () {
         $('#select_customer').select2({

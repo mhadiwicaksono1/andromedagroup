@@ -453,4 +453,234 @@ class CustomerSaldoTest extends TestCase
         $denied->assertStatus(403);
         $this->assertEquals(300000, (float) $customer->fresh()->saldo);
     }
+
+    public function test_payments_create_page_offers_saldo_and_store_with_saldo_allocates_fifo(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $customer = $this->makeCustomer([
+            'nama' => 'Customer Bayar Saldo Halaman',
+            'saldo' => 150000,
+        ]);
+
+        $oldInvoice = $this->makeInvoice($customer, $admin, [
+            'tanggal' => now()->subDays(5)->toDateString(),
+            'total_nota' => 100000,
+            'sisa_piutang' => 100000,
+            'total_tagihan_kumulatif' => 100000,
+        ]);
+        $newInvoice = $this->makeInvoice($customer, $admin, [
+            'tanggal' => now()->subDay()->toDateString(),
+            'total_nota' => 100000,
+            'sisa_piutang' => 100000,
+            'total_tagihan_kumulatif' => 100000,
+        ]);
+
+        $page = $this->actingAs($admin)->get(route('payments.create', ['customer_id' => $customer->id]));
+        $page->assertStatus(200);
+        $page->assertSee('value="saldo"', false);
+        $page->assertSee('Gunakan Saldo Customer');
+        $page->assertSee('Saldo Customer');
+
+        $response = $this->actingAs($admin)->post(route('payments.store'), [
+            'customer_id' => $customer->id,
+            'tanggal' => now()->toDateString(),
+            'jumlah' => 150000,
+            'metode' => 'saldo',
+            'catatan' => 'Bayar via saldo dari halaman pembayaran',
+        ]);
+
+        $payment = Payment::where('customer_id', $customer->id)->firstOrFail();
+        $response->assertRedirect(route('payments.show', $payment));
+
+        // Saldo terpotong penuh & nota tertua dilunasi lebih dulu
+        $this->assertEquals(0, (float) $customer->fresh()->saldo);
+        $this->assertEquals('lunas', $oldInvoice->fresh()->status_pembayaran);
+        $this->assertEquals(0, (float) $oldInvoice->fresh()->sisa_piutang);
+        $this->assertEquals('sebagian', $newInvoice->fresh()->status_pembayaran);
+        $this->assertEquals(50000, (float) $newInvoice->fresh()->sisa_piutang);
+        $this->assertEquals(50000, (float) $newInvoice->fresh()->jumlah_dibayar);
+
+        $this->assertEquals('saldo', $payment->metode);
+        $this->assertEquals(150000, (float) $payment->jumlah);
+        $this->assertDatabaseHas('customer_saldo_histories', [
+            'customer_id' => $customer->id,
+            'tipe' => 'keluar',
+            'jumlah' => 150000,
+            'saldo_awal' => 150000,
+            'saldo_akhir' => 0,
+            'sumber' => 'pembayaran_piutang',
+        ]);
+    }
+
+    public function test_store_payment_with_saldo_method_is_rejected_when_saldo_zero(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $customer = $this->makeCustomer(['saldo' => 0]);
+        $invoice = $this->makeInvoice($customer, $admin, [
+            'total_nota' => 100000,
+            'sisa_piutang' => 100000,
+            'total_tagihan_kumulatif' => 100000,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->from(route('payments.create', ['customer_id' => $customer->id]))
+            ->post(route('payments.store'), [
+                'customer_id' => $customer->id,
+                'tanggal' => now()->toDateString(),
+                'jumlah' => 100000,
+                'metode' => 'saldo',
+            ]);
+
+        $response->assertRedirect(route('payments.create', ['customer_id' => $customer->id]));
+        $response->assertSessionHas('error');
+        $this->assertSame(0, Payment::where('customer_id', $customer->id)->count());
+        $this->assertEquals(0, (float) $customer->fresh()->saldo);
+        $this->assertEquals(100000, (float) $invoice->fresh()->sisa_piutang);
+    }
+
+    public function test_invoice_level_payment_modal_can_use_saldo_and_rejects_insufficient_saldo(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $customer = $this->makeCustomer([
+            'nama' => 'Customer Saldo Per Nota',
+            'saldo' => 100000,
+        ]);
+        $invoice = $this->makeInvoice($customer, $admin, [
+            'total_nota' => 150000,
+            'sisa_piutang' => 150000,
+            'total_tagihan_kumulatif' => 150000,
+        ]);
+
+        $show = $this->actingAs($admin)->get(route('invoices.show', $invoice));
+        $show->assertStatus(200);
+        $show->assertSee('Gunakan Saldo Customer');
+        $show->assertSee('Saldo customer tersedia: Rp 100.000');
+
+        // Melebihi saldo -> ditolak
+        $tooMuch = $this->actingAs($admin)
+            ->from(route('invoices.show', $invoice))
+            ->post(route('invoices.payments.store', $invoice), [
+                'tanggal' => now()->toDateString(),
+                'jumlah' => 150000,
+                'metode' => 'saldo',
+            ]);
+        $tooMuch->assertRedirect(route('invoices.show', $invoice));
+        $tooMuch->assertSessionHas('error');
+        $this->assertSame(0, Payment::where('customer_id', $customer->id)->count());
+        $this->assertEquals(100000, (float) $customer->fresh()->saldo);
+        $this->assertEquals(150000, (float) $invoice->fresh()->sisa_piutang);
+
+        // Bayar sebagian nota menggunakan saldo
+        $ok = $this->actingAs($admin)
+            ->from(route('invoices.show', $invoice))
+            ->post(route('invoices.payments.store', $invoice), [
+                'tanggal' => now()->toDateString(),
+                'jumlah' => 100000,
+                'metode' => 'saldo',
+                'catatan' => 'Bayar nota via saldo',
+            ]);
+        $ok->assertRedirect(route('invoices.show', $invoice));
+        $ok->assertSessionHas('success');
+
+        $invoice->refresh();
+        $this->assertEquals(100000, (float) $invoice->jumlah_dibayar);
+        $this->assertEquals(50000, (float) $invoice->sisa_piutang);
+        $this->assertEquals('sebagian', $invoice->status_pembayaran);
+        $this->assertEquals(0, (float) $customer->fresh()->saldo);
+
+        $payment = Payment::where('customer_id', $customer->id)->firstOrFail();
+        $this->assertEquals('saldo', $payment->metode);
+        $this->assertEquals($invoice->id, $payment->invoice_id);
+        $this->assertEquals(100000, (float) $payment->jumlah);
+
+        $this->assertDatabaseHas('customer_saldo_histories', [
+            'customer_id' => $customer->id,
+            'tipe' => 'keluar',
+            'jumlah' => 100000,
+            'saldo_akhir' => 0,
+            'sumber' => 'pembayaran_piutang',
+            'payment_id' => $payment->id,
+        ]);
+
+        // Riwayat pembayaran di halaman nota menampilkan pembayaran saldo
+        $after = $this->actingAs($admin)->get(route('invoices.show', $invoice));
+        $after->assertStatus(200);
+        $after->assertSee($payment->nomor_pembayaran);
+        $after->assertSee('SALDO');
+        $after->assertSee('Rp 100.000');
+    }
+
+    public function test_kartu_piutang_reflects_saldo_payment_without_double_counting_overpayment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+
+        // Skenario 1: saldo hasil topup manual dipakai membayar nota -> saldo piutang di kartu = 0
+        $customerA = $this->makeCustomer(['saldo' => 300000]);
+        $invoiceA = $this->makeInvoice($customerA, $admin, [
+            'total_nota' => 300000,
+            'sisa_piutang' => 300000,
+            'total_tagihan_kumulatif' => 300000,
+        ]);
+        $this->actingAs($admin)->post(route('invoices.unpaid.pay', $customerA), [
+            'tanggal' => now()->toDateString(),
+            'jumlah' => 300000,
+            'metode' => 'saldo',
+        ])->assertRedirect();
+
+        $ledgerA = collect($customerA->fresh()->kartu_piutang);
+        $lastA = $ledgerA->last();
+        $this->assertEquals(0, (float) $lastA['saldo']);
+        $paymentRowA = $ledgerA->firstWhere('tipe', 'payment');
+        $this->assertNotNull($paymentRowA);
+        $this->assertEquals(300000, (float) $paymentRowA['kredit']);
+        $this->assertEquals('saldo', $paymentRowA['metode']);
+        $this->assertEquals(0, (float) $customerA->fresh()->saldo);
+
+        // Skenario 2: kelebihan bayar transfer jadi saldo, lalu saldo dipakai bayar nota baru
+        $customerB = $this->makeCustomer(['saldo' => 0]);
+        $invoiceB1 = $this->makeInvoice($customerB, $admin, [
+            'tanggal' => now()->subDays(3)->toDateString(),
+            'total_nota' => 500000,
+            'sisa_piutang' => 500000,
+            'total_tagihan_kumulatif' => 500000,
+        ]);
+
+        $this->actingAs($admin)->post(route('payments.store'), [
+            'customer_id' => $customerB->id,
+            'tanggal' => now()->toDateString(),
+            'jumlah' => 700000,
+            'metode' => 'transfer',
+        ])->assertRedirect();
+
+        $this->assertEquals(200000, (float) $customerB->fresh()->saldo);
+        // Kredit di kartu piutang hanya sebesar alokasi ke nota (500rb), bukan 700rb
+        $ledgerB = collect($customerB->fresh()->kartu_piutang);
+        $paymentRowB = $ledgerB->firstWhere('tipe', 'payment');
+        $this->assertEquals(500000, (float) $paymentRowB['kredit']);
+        $this->assertEquals(0, (float) $ledgerB->last()['saldo']);
+
+        // Nota baru -> saldo piutang 200rb, lalu dibayar via saldo -> kembali 0
+        $invoiceB2 = $this->makeInvoice($customerB, $admin, [
+            'tanggal' => now()->toDateString(),
+            'total_nota' => 200000,
+            'sisa_piutang' => 200000,
+            'total_tagihan_kumulatif' => 200000,
+        ]);
+
+        $this->actingAs($admin)->post(route('invoices.unpaid.pay', $customerB), [
+            'tanggal' => now()->toDateString(),
+            'jumlah' => 200000,
+            'metode' => 'saldo',
+        ])->assertRedirect();
+
+        $this->assertEquals(0, (float) $customerB->fresh()->saldo);
+        $this->assertEquals('lunas', $invoiceB2->fresh()->status_pembayaran);
+        $ledgerBAfter = collect($customerB->fresh()->kartu_piutang);
+        $this->assertEquals(0, (float) $ledgerBAfter->last()['saldo']);
+        // Total kredit = total debit (semua nota lunas, tidak double-count)
+        $this->assertEquals(
+            (float) $ledgerBAfter->sum('debit'),
+            (float) $ledgerBAfter->sum('kredit')
+        );
+    }
 }

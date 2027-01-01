@@ -282,7 +282,7 @@
     <div class="uk-card uk-card-default border border-border overflow-hidden">
         <div class="p-4 sm:p-5 border-b border-border flex items-center justify-between">
             <h3 class="text-base font-semibold text-foreground">Riwayat Pembayaran &amp; Angsuran</h3>
-            <span class="text-xs text-muted-foreground">{{ count($invoice->payments) }} transaksi pembayaran</span>
+            <span class="text-xs text-muted-foreground">{{ count($paymentHistory ?? $invoice->payments) }} transaksi pembayaran</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -298,7 +298,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-border">
-                    @forelse($invoice->payments as $pay)
+                    @forelse(($paymentHistory ?? $invoice->payments) as $pay)
                         <tr class="hover:bg-muted/40 transition-colors">
                             <td class="py-3 px-4 font-mono font-bold text-emerald-500">{{ $pay->nomor_pembayaran }}</td>
                             <td class="py-3 px-4 text-muted-foreground">{{ $pay->tanggal->format('d/m/Y') }}</td>
@@ -349,10 +349,15 @@
 
             <div>
                 <label class="uk-form-label text-xs font-semibold text-foreground uppercase tracking-wider mb-1 block">Metode Pembayaran *</label>
+                @php $saldoCustomerNota = (float) ($invoice->customer?->saldo ?? 0); @endphp
                 <select name="metode" required class="uk-select text-xs">
+                    @if($saldoCustomerNota > 0)
+                        <option value="saldo">Gunakan Saldo Customer (Rp {{ number_format($saldoCustomerNota, 0, ',', '.') }})</option>
+                    @endif
                     <option value="transfer">Transfer Bank BCA</option>
                     <option value="tunai">Cash</option>
                 </select>
+                <span class="text-[10px] text-muted-foreground mt-1 block">Saldo customer tersedia: Rp {{ number_format($saldoCustomerNota, 0, ',', '.') }}</span>
             </div>
 
             <div>

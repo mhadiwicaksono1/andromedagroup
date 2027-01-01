@@ -188,21 +188,32 @@ class Customer extends Model
             ];
         });
 
-        // Pembayaran menggunakan saldo bukan penerimaan kas baru (saldo sudah tercatat saat pembayaran awal),
-        // jadi tidak dihitung lagi sebagai kredit di kartu piutang agar tidak double-count.
-        $payments = $this->payments()->where('metode', '!=', 'saldo')->get()->map(function ($pay) {
+        // Kredit piutang dihitung dari jumlah yang benar-benar dialokasikan ke nota.
+        // Jika pembayaran memiliki kelebihan yang menjadi saldo customer, kelebihan itu tidak
+        // dihitung sebagai kredit piutang di sini (sudah tercatat di saldo & riwayat saldo),
+        // sehingga saat saldo dipakai membayar nota berikutnya tidak terjadi double-count.
+        // Pembayaran lama tanpa data alokasi tetap dihitung penuh sebesar nominal pembayaran.
+        $payments = $this->payments()->with('allocations')->get()->map(function ($pay) {
+            $hasAllocations = $pay->allocations->count() > 0;
+            $kredit = $hasAllocations
+                ? (float) $pay->allocations->sum('jumlah_alokasi')
+                : (float) $pay->jumlah;
+
+            $isSaldo = $pay->metode === 'saldo';
+
             return [
                 'id' => $pay->id,
                 'tanggal' => $pay->tanggal,
                 'created_at' => $pay->created_at,
                 'tipe' => 'payment',
-                'tipe_label' => 'Pembayaran Masuk',
+                'tipe_label' => $isSaldo ? 'Pembayaran Saldo' : 'Pembayaran Masuk',
                 'nomor_referensi' => $pay->nomor_pembayaran,
-                'keterangan' => 'Penerimaan ' . strtoupper($pay->metode) . ($pay->catatan ? ' (' . $pay->catatan . ')' : ''),
+                'keterangan' => ($isSaldo ? 'Pembayaran via SALDO CUSTOMER' : 'Penerimaan ' . strtoupper($pay->metode)) . ($pay->catatan ? ' (' . $pay->catatan . ')' : ''),
                 'debit' => 0.0,
-                'kredit' => (float) $pay->jumlah,
+                'kredit' => $kredit,
                 'url' => route('payments.show', $pay),
                 'status' => 'lunas',
+                'metode' => $pay->metode,
             ];
         });
 

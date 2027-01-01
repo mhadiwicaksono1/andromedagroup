@@ -284,8 +284,42 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice)
     {
-        $invoice->load(['customer', 'worksheetItems.worksheet', 'payments.user', 'user']);
-        return view('invoices.show', compact('invoice'));
+        $invoice->load(['customer', 'worksheetItems.worksheet', 'payments.user', 'user', 'allocations.payment.user']);
+
+        // Pembayaran langsung (invoice_id = nota ini)
+        $directPayments = $invoice->payments->map(function ($pay) {
+            return (object) [
+                'nomor_pembayaran' => $pay->nomor_pembayaran,
+                'tanggal' => $pay->tanggal,
+                'metode' => $pay->metode,
+                'catatan' => $pay->catatan,
+                'user' => $pay->user,
+                'jumlah' => (float) $pay->jumlah,
+            ];
+        });
+
+        // Pembayaran tingkat customer (FIFO / saldo) yang dialokasikan ke nota ini
+        $directPaymentIds = $invoice->payments->pluck('id')->all();
+        $allocatedPayments = $invoice->allocations
+            ->filter(fn ($alloc) => $alloc->payment && !in_array($alloc->payment_id, $directPaymentIds))
+            ->map(function ($alloc) {
+                $pay = $alloc->payment;
+                return (object) [
+                    'nomor_pembayaran' => $pay->nomor_pembayaran,
+                    'tanggal' => $pay->tanggal,
+                    'metode' => $pay->metode,
+                    'catatan' => $pay->catatan,
+                    'user' => $pay->user,
+                    'jumlah' => (float) $alloc->jumlah_alokasi,
+                ];
+            });
+
+        $paymentHistory = $directPayments
+            ->concat($allocatedPayments)
+            ->sortBy(fn ($p) => $p->tanggal ? $p->tanggal->timestamp : 0)
+            ->values();
+
+        return view('invoices.show', compact('invoice', 'paymentHistory'));
     }
 
     public function print(Invoice $invoice)

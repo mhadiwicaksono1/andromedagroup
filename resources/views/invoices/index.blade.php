@@ -209,10 +209,15 @@
 
                 <div>
                     <label class="uk-form-label text-xs font-semibold text-foreground uppercase tracking-wider mb-1 block">Metode Pembayaran *</label>
+                    @php $saldoCustomerNota = (float) ($inv->customer?->saldo ?? 0); @endphp
                     <select name="metode" required class="uk-select text-xs">
+                        @if($saldoCustomerNota > 0)
+                            <option value="saldo">Gunakan Saldo Customer (Rp {{ number_format($saldoCustomerNota, 0, ',', '.') }})</option>
+                        @endif
                         <option value="transfer">Transfer Bank BCA</option>
                         <option value="tunai">Cash</option>
                     </select>
+                    <span class="text-[10px] text-muted-foreground mt-1 block">Saldo customer tersedia: Rp {{ number_format($saldoCustomerNota, 0, ',', '.') }}</span>
                 </div>
 
                 <div>

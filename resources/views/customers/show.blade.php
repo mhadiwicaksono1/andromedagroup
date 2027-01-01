@@ -184,7 +184,7 @@
                                 @else
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
-                                        PEMBAYARAN KAS
+                                        {{ ($row['metode'] ?? null) === 'saldo' ? 'PEMBAYARAN SALDO' : 'PEMBAYARAN KAS' }}
                                     </span>
                                 @endif
                             </td>
