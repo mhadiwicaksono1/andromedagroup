@@ -34,18 +34,29 @@
                        class="uk-input text-xs w-full">
             </div>
 
-            <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap">
                 <select name="status" class="uk-select text-xs w-full sm:w-auto">
                     <option value="">Semua Status</option>
                     <option value="active" {{ $status === 'active' ? 'selected' : '' }}>Aktif</option>
                     <option value="inactive" {{ $status === 'inactive' ? 'selected' : '' }}>Nonaktif</option>
                 </select>
 
+                <div class="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
+                    <label for="per_page" class="text-[11px] font-medium">Tampilkan</label>
+                    <select name="per_page" id="per_page" onchange="this.form.submit()"
+                            class="uk-select text-xs w-auto py-1.5">
+                        @foreach($allowedPerPage ?? [10, 20, 50, 100] as $option)
+                            <option value="{{ $option }}" {{ (int) ($perPage ?? 10) === $option ? 'selected' : '' }}>{{ $option }}</option>
+                        @endforeach
+                    </select>
+                    <span class="text-[11px] font-medium">data</span>
+                </div>
+
                 <button type="submit" class="uk-btn uk-btn-secondary uk-btn-sm text-xs shadow-xs">
                     Filter
                 </button>
 
-                @if($search || $status)
+                @if($search || $status || (int) ($perPage ?? 10) !== 10)
                     <a href="{{ route('customers.index') }}" class="uk-btn uk-btn-ghost uk-btn-sm text-xs text-destructive">
                         Reset
                     </a>

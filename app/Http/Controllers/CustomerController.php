@@ -34,9 +34,15 @@ class CustomerController extends Controller
             $query->where('status', $status);
         }
 
-        $customers = $query->latest('id')->paginate(10)->withQueryString();
+        $allowedPerPage = [10, 20, 50, 100];
+        $perPage = (int) $request->query('per_page', 10);
+        if (!in_array($perPage, $allowedPerPage, true)) {
+            $perPage = 10;
+        }
 
-        return view('customers.index', compact('customers', 'search', 'status'));
+        $customers = $query->latest('id')->paginate($perPage)->withQueryString();
+
+        return view('customers.index', compact('customers', 'search', 'status', 'perPage', 'allowedPerPage'));
     }
 
     public function create()

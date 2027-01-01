@@ -683,4 +683,40 @@ class CustomerSaldoTest extends TestCase
             (float) $ledgerBAfter->sum('kredit')
         );
     }
+
+    public function test_customer_index_per_page_option_limits_and_validates(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        for ($i = 1; $i <= 15; $i++) {
+            $this->makeCustomer(['nama' => 'Customer PerPage ' . $i]);
+        }
+
+        $page = $this->actingAs($admin)->get(route('customers.index'));
+        $page->assertStatus(200);
+        $page->assertSee('name="per_page"', false);
+        $page->assertSee('Tampilkan');
+        $page->assertSee('data');
+        $this->assertSame(10, $page->viewData('customers')->perPage());
+        $this->assertSame(15, $page->viewData('customers')->total());
+
+        $page50 = $this->actingAs($admin)->get(route('customers.index', ['per_page' => 50]));
+        $page50->assertStatus(200);
+        $this->assertSame(50, $page50->viewData('customers')->perPage());
+        $this->assertCount(15, $page50->viewData('customers')->items());
+
+        // Filter pencarian & per_page tetap terbawa pada link pagination
+        $pageSearch = $this->actingAs($admin)->get(route('customers.index', [
+            'per_page' => 20,
+            'search' => 'PerPage',
+        ]));
+        $pageSearch->assertStatus(200);
+        $this->assertSame(20, $pageSearch->viewData('customers')->perPage());
+        $this->assertStringContainsString('per_page=20', $pageSearch->viewData('customers')->url(2));
+        $this->assertStringContainsString('search=PerPage', $pageSearch->viewData('customers')->url(2));
+
+        // Nilai per_page tidak valid diabaikan (kembali ke default 10)
+        $invalid = $this->actingAs($admin)->get(route('customers.index', ['per_page' => 999]));
+        $invalid->assertStatus(200);
+        $this->assertSame(10, $invalid->viewData('customers')->perPage());
+    }
 }
